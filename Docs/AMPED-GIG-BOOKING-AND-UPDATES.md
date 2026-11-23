@@ -2,7 +2,7 @@
 
 ## Set up the two gigs
 
-Open **Admin → Gigs**, create or edit the relevant gig, then open **Tickets → How to book**.
+Open **Admin → Gigs → New promotion**, or edit an existing gig. Add the title, description, venue, times, age limit and line-up. Under **Artwork**, choose a flyer from your device and describe it for people using screen readers. **Save draft** or **Publish** uploads the selected flyer. Then use **Tickets → How to book** for the booking settings.
 
 | Gig | Setting | What buyers see |
 |---|---|---|
@@ -14,8 +14,8 @@ Save changes or publish each gig. Open both public gig pages and the Tickets ind
 
 ## Publish news and recaps
 
-Open **Admin → Site updates**. Choose **Blog**, **Gig recap**, or **Social post**. Add a title, text, an optional related gig and an optional cover image with a description. Social posts need a link to the original post and can leave the text blank. Save a draft or publish to **Updates**. Posts linked to a gig also appear on the related gig or archive page. Edit a published post to retain its public link, or unpublish it to remove it from public view.
+Open **Admin → Site updates**. Choose **Blog**, **Gig recap**, or **Social post**. Add a title, text, an optional related gig and an optional cover image with a description. Choose the cover file from your device. **Upload and preview** shows it before publishing, or **Save draft** and **Publish** can upload it for you. Social posts need a link to the original post and can leave the text blank. Save a draft or publish to **Updates**. Posts linked to a gig also appear on the related gig or archive page. Edit a published post to retain its public link, or unpublish it to remove it from public view.
 
 ## Staging acceptance
 
-Apply forward migrations 0020 and 0021 through the existing release procedure before running this build against staging. Keep the staged release record tied to this branch’s exact commit. Verify all three modes in one public listing and switch a published synthetic gig from internal to external to promotion only. Verify no new Amped Up checkout for either non-internal mode, and preserve an older local order. Exercise a draft, a published recap linked to a gig, a social link and unpublish. Use the owner’s actual external ticket URL only after confirming that it belongs to the intended event.
+Apply forward migrations 0020 and 0021 through the existing release procedure before running this build against staging. Keep the staged release record tied to this branch’s exact commit. Verify all three modes in one public listing and switch a published synthetic gig from internal to external to promotion only. Verify no new Amped Up checkout for either non-internal mode, and preserve an older local order. Exercise a draft, a published recap linked to a gig, a social link and unpublish. Create a gig with a flyer, replace the flyer on an existing gig and publish a recap with a cover uploaded from its editor. Verify that the site serves each image and the draft stays private until published. Use the owner’s actual external ticket URL only after confirming that it belongs to the intended event.

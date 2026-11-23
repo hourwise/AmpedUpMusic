@@ -65,7 +65,7 @@ const gigOptions = [
       <h2 class="display display-sm">{selected ? 'Edit post' : 'New post'}</h2>
       {error && <p role="alert">{error}</p>}
       {!error && saved && <p role="status">{published ? 'Published on the Updates page.' : 'Draft saved.'}</p>}
-      <form action="/admin/updates" method="post" class="editor-form">
+      <form action="/admin/updates" method="post" class="editor-form" data-update-form>
         <input type="hidden" name="id" value={selected?.id ?? ''} />
         <Field label="Post type" name="kind" as="select" options={kinds} value={field('kind', selected?.kind ?? 'blog')} />
         <Field label="Title" name="title" value={field('title', selected?.title)} maxlength={160} required />
@@ -75,10 +75,19 @@ const gigOptions = [
           hint="Use blank lines for paragraphs. A social post can use a link on its own." />
         <Field label="Related link" name="linkUrl" type="url" value={field('linkUrl', selected?.linkUrl)}
           hint="Required for a social post. Paste the full HTTPS link." />
-        <Field label="Cover image" name="imageUrl" value={field('imageUrl', selected?.imageUrl)}
-          hint="Optional. Use an HTTPS image URL or an Amped Up /media/ path." />
-        <Field label="Image description" name="imageAlt" value={field('imageAlt', selected?.imageAlt)} maxlength={200}
-          hint="Describe what the cover image shows." />
+        <fieldset class="cover-editor">
+          <legend>Cover image</legend>
+          <label for="cover-file">Choose an image from your device</label>
+          <input id="cover-file" type="file" data-cover-file accept="image/jpeg,image/png,image/webp,image/avif" />
+          <p>JPEG, PNG, WebP or AVIF, up to 8 MB. Save or publish to upload the selected image.</p>
+          <img class="cover-preview" src={selected?.imageUrl} alt={selected?.imageAlt ?? ''} hidden={!selected?.imageUrl} data-cover-preview />
+          <Field label="Image description" name="imageAlt" value={field('imageAlt', selected?.imageAlt)} maxlength={200}
+            hint="Describe what the cover image shows." />
+          <Field label="Image link" name="imageUrl" value={field('imageUrl', selected?.imageUrl)}
+            hint="You can also paste an HTTPS image link. Clear this field to remove a cover from the post." />
+          <button class="btn btn-outline btn-md" type="button" data-upload-cover>Upload and preview</button>
+          <p role="status" data-cover-feedback></p>
+        </fieldset>
         <div class="editor-actions">
           {published ? (
             <>
@@ -116,10 +125,74 @@ const gigOptions = [
   </div>
 </AdminLayout>
 
+<script>
+  import { uploadAdminImage } from '@/lib/admin-image';
+
+  const form = document.querySelector<HTMLFormElement>('[data-update-form]');
+  const picker = form?.querySelector<HTMLInputElement>('[data-cover-file]');
+  const url = form?.querySelector<HTMLInputElement>('[name="imageUrl"]');
+  const description = form?.querySelector<HTMLInputElement>('[name="imageAlt"]');
+  const preview = form?.querySelector<HTMLImageElement>('[data-cover-preview]');
+  const upload = form?.querySelector<HTMLButtonElement>('[data-upload-cover]');
+  const feedback = form?.querySelector<HTMLElement>('[data-cover-feedback]');
+  let uploading = false;
+
+  async function uploadCover(): Promise<boolean> {
+    const file = picker?.files?.[0];
+    if (!picker || !url || !upload || !feedback || uploading) return false;
+    if (!file) {
+      feedback.textContent = 'Choose a cover image to upload.';
+      return false;
+    }
+    uploading = true;
+    picker.disabled = true;
+    upload.disabled = true;
+    const alt = description?.value.trim() ?? '';
+    feedback.textContent = 'Uploading image…';
+    try {
+      const uploadedUrl = await uploadAdminImage({ file, alt, role: 'og' });
+      url.value = uploadedUrl;
+      picker.value = '';
+      if (preview) {
+        preview.src = uploadedUrl;
+        preview.alt = alt;
+        preview.hidden = false;
+      }
+      feedback.textContent = 'Image uploaded.';
+      return true;
+    } catch (error) {
+      feedback.textContent = error instanceof Error ? error.message : 'The image could not be uploaded.';
+      return false;
+    } finally {
+      uploading = false;
+      picker.disabled = false;
+      upload.disabled = false;
+    }
+  }
+
+  upload?.addEventListener('click', () => { void uploadCover(); });
+  form?.addEventListener('submit', async (event) => {
+    const submitter = event.submitter as HTMLButtonElement | null;
+    if (uploading) {
+      event.preventDefault();
+      return;
+    }
+    if (submitter?.value === 'unpublish' || !picker?.files?.[0]) return;
+    event.preventDefault();
+    if (await uploadCover()) form.requestSubmit(submitter ?? undefined);
+  });
+</script>
+
 <style>
   .updates-admin { display: grid; gap: var(--s-5); align-items: start; }
   .update-editor, .update-list { display: grid; gap: var(--s-4); min-width: 0; padding: var(--s-5); }
-  .editor-form { display: grid; gap: var(--s-4); }
+  .editor-form, .cover-editor { display: grid; gap: var(--s-4); }
+  .cover-editor { border: 1px solid var(--hairline); border-radius: var(--r); padding: var(--s-4); min-width: 0; }
+  .cover-editor legend { font-weight: 700; padding-inline: var(--s-2); }
+  .cover-editor input[type="file"] { max-width: 100%; }
+  .cover-editor button { justify-self: start; }
+  .cover-preview { width: 100%; max-height: 20rem; object-fit: contain; border-radius: var(--r); }
+  [data-cover-feedback]:empty { display: none; }
   .editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3); }
   .update-list li { padding-block: var(--s-3); border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
   .update-list li p { color: var(--text-muted); font-size: var(--step--1); }

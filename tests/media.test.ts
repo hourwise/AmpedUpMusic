@@ -26,6 +26,8 @@ import {
   type AllowedMime,
 } from '../src/lib/upload.ts';
 import { WRANGLER_CONFIG_PATH } from '../src/db/local.ts';
+import { createD1GigMutations } from '../src/services/d1/events.ts';
+import { createD1Updates } from '../src/services/d1/updates.ts';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -307,6 +309,53 @@ describe('AMPED-05A R2 storage', () => {
       .bind('evt_brass_tacks_nye')
       .first<{ poster_asset_id: string | null }>();
     expect(event?.poster_asset_id).toBe(created.id);
+  });
+
+  it('attaches a flyer to a new draft before the gig is published', async () => {
+    const gigs = createD1GigMutations(db);
+    const gig = await gigs.create({
+      title: 'Flyer upload rehearsal',
+      description: 'A synthetic gig to verify draft flyer uploads.',
+      venueId: 'ven_lomax',
+      doorsAt: '2099-01-08T19:00:00.000Z',
+      startsAt: '2099-01-08T20:00:00.000Z',
+      ageRestriction: '16-plus',
+      accessibilityNotes: 'Use the accessible entrance.',
+      links: {},
+      lineup: ['art_glass_hearts'],
+      ticketTypes: [],
+      guestList: 0,
+      ticketingMode: 'disabled',
+    }, OPERATOR);
+    const flyer = await upload({ eventId: gig.id, alt: 'The gig flyer' });
+    expect(await db.prepare('select poster_asset_id, status from events where id = ?')
+      .bind(gig.id).first()).toEqual({ poster_asset_id: flyer.id, status: 'draft' });
+    await gigs.publish(gig.id, OPERATOR);
+    const replacement = await upload({ eventId: gig.id, alt: 'The replacement flyer' });
+    expect(await db.prepare('select poster_asset_id, status from events where id = ?')
+      .bind(gig.id).first()).toEqual({ poster_asset_id: replacement.id, status: 'published' });
+  });
+
+  it('publishes a gig recap using an uploaded cover without changing any gig artwork', async () => {
+    const eventId = 'evt_brass_tacks_nye';
+    const before = await db.prepare('select poster_asset_id, hero_asset_id from events where id = ?')
+      .bind(eventId).first();
+    const cover = await upload({ role: 'og', alt: 'The crowd from the stage' });
+    const updates = createD1Updates(db);
+    const id = await updates.save(undefined, {
+      kind: 'recap',
+      title: 'Photos from the gig',
+      body: 'The band returned for an encore.',
+      eventId,
+      imageUrl: cover.url,
+      imageAlt: 'The crowd from the stage',
+    }, 'publish', OPERATOR.email);
+    expect(await updates.listPublished(eventId)).toContainEqual(expect.objectContaining({
+      id, imageUrl: cover.url, imageAlt: 'The crowd from the stage',
+    }));
+    expect(await mutations().getObject(cover.id)).toMatchObject({ mime: 'image/png' });
+    expect(await db.prepare('select poster_asset_id, hero_asset_id from events where id = ?')
+      .bind(eventId).first()).toEqual(before);
   });
 
   it('deletes the object and the row together, with audit', async () => {

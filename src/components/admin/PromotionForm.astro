@@ -525,31 +525,31 @@ const ticketRows = event?.ticketTypes.length
 
     <div class="artwork-grid">
       <div class="upload">
-        <p class="upload-label">Poster</p>
-        <PosterImage src={event?.posterUrl} alt={event?.posterAlt} title={event?.title ?? 'New gig'} />
+        <p class="upload-label">Flyer or poster</p>
+        <div class="artwork-preview" data-artwork-preview="poster">
+          <PosterImage src={event?.posterUrl} alt={event?.posterAlt} title={event?.title ?? 'New gig'} />
+        </div>
         <div class="upload-drop">
           <p>Tall image, roughly 3 wide by 4 tall. JPEG, PNG, WebP or AVIF, up to 8&nbsp;MB.</p>
-          {
-            isEdit ? (
-              <div class="artwork-upload-row">
-                <input
-                  type="file"
-                  data-artwork-file="poster"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                />
-                <Button variant="outline" size="sm" type="button" data-artwork-upload="poster">
-                  Upload poster
-                </Button>
-              </div>
-            ) : (
-              <p class="upload-hint">Save the draft first, then upload the poster here.</p>
-            )
-          }
+          <div class="artwork-upload-row">
+            <label class="visually-hidden" for="gig-poster-file">Flyer image</label>
+            <input
+              id="gig-poster-file"
+              type="file"
+              data-artwork-file="poster"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+            />
+            {isEdit && (
+              <Button variant="outline" size="sm" type="button" data-artwork-upload="poster">
+                Upload flyer
+              </Button>
+            )}
+          </div>
         </div>
         <Field
           name="posterAlt"
-          label="Describe this image"
-          required
+          label="Flyer description"
+          maxlength={400}
           value={event?.posterAlt}
           hint="For people using a screen reader, and for search engines. One plain sentence."
         />
@@ -557,38 +557,33 @@ const ticketRows = event?.ticketTypes.length
 
       <div class="upload">
         <p class="upload-label">Hero photograph</p>
-        <PosterImage
-          src={event?.heroUrl}
-          alt={event?.heroAlt}
-          title={event?.title ?? 'New gig'}
-          ratio="wide"
-        />
+        <div class="artwork-preview" data-artwork-preview="hero">
+          <PosterImage src={event?.heroUrl} alt={event?.heroAlt} title={event?.title ?? 'New gig'} ratio="wide" />
+        </div>
         <div class="upload-drop">
           <p>Wide image, roughly 16 by 9. A crowd shot works best.</p>
-          {
-            isEdit ? (
-              <div class="artwork-upload-row">
-                <input
-                  type="file"
-                  data-artwork-file="hero"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                />
-                <Button variant="outline" size="sm" type="button" data-artwork-upload="hero">
-                  Upload hero
-                </Button>
-              </div>
-            ) : (
-              <p class="upload-hint">Save the draft first, then upload the hero image here.</p>
-            )
-          }
+          <div class="artwork-upload-row">
+            <label class="visually-hidden" for="gig-hero-file">Hero image</label>
+            <input
+              id="gig-hero-file"
+              type="file"
+              data-artwork-file="hero"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+            />
+            {isEdit && (
+              <Button variant="outline" size="sm" type="button" data-artwork-upload="hero">
+                Upload hero image
+              </Button>
+            )}
+          </div>
         </div>
-        <Field name="heroAlt" label="Describe this image" value={event?.heroAlt} />
+        <Field name="heroAlt" label="Hero image description" maxlength={400} value={event?.heroAlt} />
       </div>
     </div>
 
     <p class="upload-hint upload-note">
-      Uploads go to private R2 storage and are served back through the site. The image type is
-      checked from its contents, and the description below is required.
+      Add a description for each image you choose. Save draft or Publish uploads the selected images.
+      A flyer also appears on the gig page.
     </p>
 
     <fieldset class="socials surface-inset">
@@ -665,6 +660,7 @@ const ticketRows = event?.ticketTypes.length
 />
 
 <script>
+  import { checkAdminImage, uploadAdminImage } from '@/lib/admin-image';
   // Tab switching. Roving tabindex plus arrow-key support, because this is the
   // screen an operator will use most and keyboard users should not be second
   // class on it.
@@ -737,7 +733,8 @@ const ticketRows = event?.ticketTypes.length
 
   const form = document.querySelector<HTMLFormElement>('[data-gig-form]');
   const feedback = document.querySelector<HTMLElement>('[data-feedback]');
-  const eventId = form?.dataset.eventId ?? '';
+  let eventId = form?.dataset.eventId ?? '';
+  const newPromotion = !eventId;
   const eventStatus = form?.dataset.eventStatus ?? 'draft';
 
   const bookingMode = form?.querySelector('[name="ticketingMode"]') as HTMLSelectElement | null | undefined;
@@ -832,42 +829,89 @@ const ticketRows = event?.ticketTypes.length
     return data;
   }
 
-  async function saveDraft() {
-    const body = payload();
-    if (eventId) {
-      await send(`/api/admin/gigs/${encodeURIComponent(eventId)}`, 'PATCH', body);
-      say(eventStatus === 'published' ? 'Changes saved.' : 'Draft saved.', 'ok');
-      return eventId;
-    }
-    const created = await send('/api/admin/gigs', 'POST', body);
-    return created.id ?? '';
+  const artworkRoles = ['poster', 'hero'] as const;
+  type ArtworkRole = (typeof artworkRoles)[number];
+  let busy = false;
+
+  function artworkInput(role: ArtworkRole) {
+    return form?.querySelector<HTMLInputElement>(`[data-artwork-file="${role}"]`);
   }
 
-  document.querySelector('[data-save-draft]')?.addEventListener('click', async () => {
-    try {
-      const id = await saveDraft();
-      if (!eventId && id) window.location.assign(`/admin/gigs/${id}`);
-    } catch (error) {
-      say(error instanceof Error ? error.message : 'Could not save.', 'error');
+  function selectedArtwork(role: ArtworkRole) {
+    const input = artworkInput(role);
+    const file = input?.files?.[0];
+    if (!file || !input) return null;
+    const alt = value(role === 'poster' ? 'posterAlt' : 'heroAlt');
+    checkAdminImage(file, alt);
+    return { role, input, file, alt };
+  }
+
+  async function uploadArtwork(id: string, artwork: NonNullable<ReturnType<typeof selectedArtwork>>) {
+    const url = await uploadAdminImage({ file: artwork.file, alt: artwork.alt, role: artwork.role, eventId: id });
+    if (artwork.input.files?.[0] === artwork.file) artwork.input.value = '';
+    const preview = form?.querySelector<HTMLElement>(`[data-artwork-preview="${artwork.role}"]`);
+    if (preview) {
+      const image = document.createElement('img');
+      image.src = url;
+      image.alt = artwork.alt;
+      preview.replaceChildren(image);
     }
+  }
+
+  async function runAction(action: () => Promise<void>) {
+    if (!form || busy) return;
+    const controls = document.querySelectorAll<HTMLButtonElement>(
+      '[data-save-draft], [data-confirm-open="publish-confirm"], [data-artwork-upload]',
+    );
+    busy = true;
+    controls.forEach((control) => { control.disabled = true; });
+    try {
+      await action();
+    } catch (error) {
+      say(error instanceof Error ? error.message : 'The changes could not be saved.', 'error');
+    } finally {
+      busy = false;
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+
+  async function savePromotion(publish: boolean) {
+    const files = artworkRoles.map(selectedArtwork);
+    if (eventId) {
+      await send(`/api/admin/gigs/${encodeURIComponent(eventId)}`, 'PATCH', payload());
+    } else {
+      const created = await send('/api/admin/gigs', 'POST', payload());
+      if (!created.id) throw new Error('The draft could not be saved.');
+      eventId = created.id;
+      window.history.replaceState(null, '', `/admin/gigs/${encodeURIComponent(eventId)}`);
+    }
+
+    try {
+      for (const image of files) {
+        if (image) await uploadArtwork(eventId, image);
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'The image could not be uploaded.';
+      throw new Error(`Gig details saved. ${detail}`);
+    }
+
+    if (publish && eventStatus === 'draft') {
+      await send(`/api/admin/gigs/${encodeURIComponent(eventId)}/publish`, 'POST');
+    }
+    if (newPromotion || (publish && eventStatus === 'draft')) {
+      window.location.assign(`/admin/gigs/${encodeURIComponent(eventId)}`);
+      return;
+    }
+    say(eventStatus === 'published' ? 'Changes saved.' : 'Draft saved.', 'ok');
+  }
+
+  document.querySelector('[data-save-draft]')?.addEventListener('click', () => {
+    void runAction(() => savePromotion(false));
   });
 
-  // The publish ConfirmDialog is rendered outside the form; its accept button
-  // closes the dialog (ConfirmDialog's own handler) and this saves + publishes.
-  document
-    .querySelector('#publish-confirm [data-confirm-accept]')
-    ?.addEventListener('click', async () => {
-      try {
-        const id = await saveDraft();
-        if (!id) throw new Error('Could not save the gig first.');
-        if (eventStatus === 'published') return;
-        await send(`/api/admin/gigs/${encodeURIComponent(id)}/publish`, 'POST');
-        if (!eventId) window.location.assign(`/admin/gigs/${id}`);
-        else say('Published.', 'ok');
-      } catch (error) {
-        say(error instanceof Error ? error.message : 'Could not publish.', 'error');
-      }
-    });
+  document.querySelector('#publish-confirm [data-confirm-accept]')?.addEventListener('click', () => {
+    void runAction(() => savePromotion(true));
+  });
 
   // --- Line-up editing keeps the hidden `lineup` input in running order -----
 
@@ -960,53 +1004,16 @@ const ticketRows = event?.ticketTypes.length
       }
     });
 
-  // AMPED-05A: upload poster/hero for an existing promotion, then reload so the
-  // new artwork reference is read back from D1.
-  document.querySelectorAll<HTMLElement>('[data-artwork-upload]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      const role = button.dataset.artworkUpload ?? '';
-      if (!eventId) {
-        say('Save the draft first, then upload artwork.', 'error');
-        return;
-      }
-      const fileInput = form?.querySelector<HTMLInputElement>(`[data-artwork-file="${role}"]`);
-      const file = fileInput?.files?.[0];
-      if (!file) {
-        say('Choose an image to upload.', 'error');
-        return;
-      }
-      const altField = role === 'poster' ? 'posterAlt' : 'heroAlt';
-      const alt = value(altField);
-      if (!alt) {
-        say('Add a description for the image first.', 'error');
-        return;
-      }
-
-      const body = new FormData();
-      body.append('file', file);
-      body.append('role', role);
-      body.append('alt', alt);
-      body.append('eventId', eventId);
-
-      (button as HTMLButtonElement).disabled = true;
-      try {
-        const response = await fetch('/api/admin/media', { method: 'POST', body });
-        const data = (await response.json().catch(() => ({}))) as {
-          ok?: boolean;
-          fields?: Record<string, string>;
-        };
-        if (!response.ok || !data.ok) {
-          throw new Error(
-            data.fields
-              ? Object.values(data.fields).filter(Boolean).join(' ')
-              : 'That image could not be uploaded.',
-          );
-        }
-        window.location.reload();
-      } catch (error) {
-        (button as HTMLButtonElement).disabled = false;
-        say(error instanceof Error ? error.message : 'Upload failed.', 'error');
-      }
+  form?.querySelectorAll<HTMLElement>('[data-artwork-upload]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const role = button.dataset.artworkUpload;
+      if (role !== 'poster' && role !== 'hero') return;
+      void runAction(async () => {
+        const image = selectedArtwork(role);
+        if (!image) throw new Error('Choose an image to upload.');
+        await uploadArtwork(eventId, image);
+        say(role === 'poster' ? 'Flyer uploaded.' : 'Hero image uploaded.', 'ok');
+      });
     });
   });
 
@@ -1243,6 +1250,13 @@ const ticketRows = event?.ticketTypes.length
     color: var(--text-faint);
     text-transform: uppercase;
     letter-spacing: var(--tracking-label);
+  }
+
+  .artwork-preview > :global(img) {
+    width: 100%;
+    max-height: 23rem;
+    object-fit: contain;
+    border-radius: var(--r);
   }
 
   .artwork-upload-row {
