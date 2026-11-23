@@ -27,8 +27,9 @@ export const INVENTORY_CAPACITY_MARKER = 'inventory_capacity_exceeded';
 export const ACQUIRE_RESERVATION_SQL =
   'update orders set ' +
   "status = 'awaiting_payment', reservation_expires_at = ?1, payment_provider = ?2, " +
-  'payment_reference = ?3, updated_at = ?4 ' +
+  'payment_reference = ?3, updated_at = ?4, hosted_checkout_url = ?6 ' +
   "where id = ?5 and status = 'pending' " +
+  "and exists (select 1 from events e where e.id = orders.event_id and e.status = 'published') " +
   'and exists (select 1 from order_items oi where oi.order_id = ?5) ' +
   'and not exists ( ' +
   '  select 1 from ( ' +
@@ -36,7 +37,11 @@ export const ACQUIRE_RESERVATION_SQL =
   '    from order_items oi where oi.order_id = ?5 group by oi.ticket_type_id ' +
   '  ) req ' +
   '  join ticket_types tt on tt.id = req.ticket_type_id ' +
-  '  where req.requested > tt.capacity ' +
+  "  where tt.event_id <> orders.event_id or tt.visibility <> 'public' " +
+  '    or (tt.sales_open_at is not null and julianday(tt.sales_open_at) > julianday(?4)) ' +
+  '    or (tt.sales_close_at is not null and julianday(tt.sales_close_at) <= julianday(?4)) ' +
+  '    or (tt.max_per_order is not null and req.requested > tt.max_per_order) ' +
+  '    or req.requested > tt.capacity ' +
   '    - coalesce(( ' +
   '        select sum(s.quantity) from order_items s ' +
   '        join orders so on so.id = s.order_id ' +
@@ -58,6 +63,7 @@ export interface AcquireReservationInput {
   expiresAt: string;
   provider: string;
   reference: string;
+  hostedUrl?: string;
 }
 
 export type AcquireFailureReason = 'inventory' | 'stale';
@@ -87,7 +93,7 @@ class D1InventoryReservations implements InventoryReservationService {
     try {
       const result = await this.db
         .prepare(ACQUIRE_RESERVATION_SQL)
-        .bind(input.expiresAt, input.provider, input.reference, at, input.orderId)
+        .bind(input.expiresAt, input.provider, input.reference, at, input.orderId, input.hostedUrl ?? null)
         .run();
       changes = (result.meta?.changes ?? 0) as number;
     } catch (error) {

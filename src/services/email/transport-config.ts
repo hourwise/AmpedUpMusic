@@ -31,6 +31,8 @@ export interface EmailSettings {
   RESEND_API_KEY?: string | undefined;
   EMAIL_FROM?: string | undefined;
   EMAIL_REPLY_TO?: string | undefined;
+  AMPED_ENV?: string | undefined;
+  EMAIL_ALLOWED_RECIPIENTS?: string | undefined;
 }
 
 export interface EmailTransportSelection {
@@ -68,16 +70,34 @@ export function resolveEmailTransport(
     return { transport: null, issue: 'resend_incomplete_config' };
   }
 
+  const staging = settings.AMPED_ENV === 'staging';
+  const allowed = new Set(settings.EMAIL_ALLOWED_RECIPIENTS?.split(',')
+    .map((address) => address.trim())
+    .filter((address) => /^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/.test(address)));
+  if (staging && allowed.size === 0) {
+    return { transport: null, issue: 'staging_recipient_allowlist_missing' };
+  }
   const replyTo = settings.EMAIL_REPLY_TO?.trim();
+  const transport = createResendTransport({
+    apiKey,
+    from,
+    ...(replyTo ? { replyTo } : {}),
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+  });
+  if (!staging) return { transport, issue: null };
+
   return {
-    transport: createResendTransport({
-      apiKey,
-      from,
-      ...(replyTo ? { replyTo } : {}),
-      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-    }),
     issue: null,
+    transport: {
+      name: transport.name,
+      async send(message) {
+        if (!allowed.has(message.to.trim())) {
+          return { class: 'permanent_failure', errorCode: 'staging_recipient_not_allowed' };
+        }
+        return transport.send(message);
+      },
+    },
   };
 }
 

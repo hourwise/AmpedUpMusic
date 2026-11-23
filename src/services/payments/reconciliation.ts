@@ -181,9 +181,10 @@ export async function reconcileSumUpPayments(
         }
 
         case 'not-paid':
-          // PENDING, FAILED or EXPIRED at the provider. No local transition:
-          // a declined attempt can still be retried on SumUp's hosted page,
-          // and local expiry belongs solely to the reservation sweep.
+          // An authenticated decline is advisory and never changes the hold.
+          if (outcome.decline) {
+            await options.orders.noteVerifiedDecline(outcome.decline.orderId, outcome.decline.checkoutId);
+          }
           summary.unchanged += 1;
           return;
 

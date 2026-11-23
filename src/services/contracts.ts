@@ -146,6 +146,8 @@ export interface AuditService {
  */
 export interface PaymentProvider {
   readonly name: 'sumup' | 'mock';
+  /** A definite rejection of checkout creation, before any URL was returned. */
+  isDefinitiveCheckoutFailure?(error: unknown): boolean;
   /**
    * Creates a hosted checkout server-side and returns the URL to redirect to.
    * Credentials never reach the browser.

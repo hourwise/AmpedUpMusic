@@ -17,11 +17,11 @@ import StatCard from '@/components/admin/StatCard.astro';
 import AdminIcon from '@/components/admin/AdminIcon.astro';
 import Button from '@/components/ui/Button.astro';
 import EmptyState from '@/components/ui/EmptyState.astro';
-import ScaffoldNote from '@/components/ui/ScaffoldNote.astro';
-import { getPaymentDiscrepancies, getServices } from '@/services/index.ts';
+import { canRecordRefunds, getPaymentDiscrepancies, getServices } from '@/services/index.ts';
 import { formatPence } from '@/lib/money.ts';
 
 const services = getServices();
+const showRefundRecorder = canRecordRefunds(Astro.locals.operator?.email);
 
 const eventId = Astro.url.searchParams.get('event') ?? '';
 const query = Astro.url.searchParams.get('q') ?? '';
@@ -90,7 +90,7 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
     <StatCard label="Value" value={formatPence(gross)} tone="volt" detail="Paid orders shown" />
     <StatCard
       label="Needs a look"
-      value={orders.filter((o) => o.order.status === 'awaiting_payment' || o.order.status === 'refunded').length}
+      value={orders.filter((o) => o.order.status === 'awaiting_payment' || o.order.status === 'refunded' || o.order.status === 'partially_refunded').length}
       detail="In checkout or refunded"
       tone="warn"
     />
@@ -146,6 +146,19 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
               <td class="num">{row.totalLabel}</td>
               <td>
                 <StatusBadge kind="order" status={row.order.status} />
+                {showRefundRecorder && row.order.paymentProvider === 'sumup' && ['paid', 'partially_refunded'].includes(row.order.status) && (
+                  <details>
+                    <summary>Record a confirmed refund</summary>
+                    <form method="post" class="refund-form" data-refund-order={row.order.id}>
+                      <p>Use this after confirming a refund in SumUp. This form updates the local record only.</p>
+                      <label>Refund amount in pence <input type="number" name="amount" min="1" step="1" required /></label>
+                      <label>Refund evidence reference <input type="text" name="reference" maxlength="100" required /></label>
+                      <label><input type="checkbox" name="confirmed" required /> Confirmed externally</label>
+                      <button type="submit">Record refund</button>
+                      <p data-refund-result role="status"></p>
+                    </form>
+                  </details>
+                )}
               </td>
               <td class="num">
                 {row.checkedInCount}/{row.ticketCount}
@@ -169,13 +182,47 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
     )
   }
 
-  <ScaffoldNote slice="AMPED-08B">
-    Partially refunded orders require manual review at the door. Automatic ticket-level admission
-    remains disabled until a later refund slice records which purchased unit was refunded.
-  </ScaffoldNote>
+  <p>Partially refunded orders need a door lead to verify which tickets can be used.</p>
 </AdminLayout>
 
+<script>
+  document.querySelectorAll<HTMLFormElement>('[data-refund-order]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = form.querySelector('[data-refund-result]');
+      const button = form.querySelector('button');
+      if (!message || !button || button.disabled) return;
+      if (!window.confirm('Record this already-confirmed refund and update admission eligibility?')) return;
+      const fields = new FormData(form);
+      button.disabled = true;
+      try {
+        const response = await fetch(`/api/admin/orders/${encodeURIComponent(form.dataset.refundOrder ?? '')}/refund-record`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            evidenceReference: fields.get('reference'),
+            amountInPence: Number(fields.get('amount')),
+            confirmedExternally: fields.get('confirmed') === 'on',
+          }),
+        });
+        if (response.ok) {
+          message.textContent = 'Refund evidence recorded. Reload to see the current order status.';
+          form.reset();
+        } else {
+          message.textContent = 'Could not record the refund. Check the reference, amount and current order status.';
+        }
+      } catch {
+        message.textContent = 'Could not confirm recording. Check this order before trying again.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+</script>
+
 <style>
+  .refund-form { display: grid; gap: var(--s-2); min-width: 12rem; }
+  .refund-form input:not([type="checkbox"]) { display: block; width: 100%; }
   .order-filter {
     display: grid;
     gap: var(--s-3);

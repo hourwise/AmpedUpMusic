@@ -13,16 +13,26 @@ if (!event) Astro.response.status = 404;
     <main class="scanner" data-event-id={event.id}>
       <p class="context">Scanning for <strong>{event.title}</strong></p>
       <p>Scan a QR with a keyboard-style scanner or paste its decoded text. This page does not use the camera.</p>
-      <form data-check-in-form>
+      <form method="post" data-check-in-form>
         <label for="ticket-token">Ticket QR text</label>
-        <input id="ticket-token" name="token" type="text" required autocomplete="off" spellcheck="false" autofocus />
+        <input id="ticket-token" name="token" type="text" required maxlength="160" autocomplete="off" spellcheck="false" autofocus />
         <button type="submit">Check in ticket</button>
       </form>
       <section class="result" data-result aria-live="assertive" hidden>
         <h2 data-result-title></h2>
         <p data-result-message></p>
       </section>
-      <p><a href="/admin/orders">Find a ticket QR in orders</a></p>
+      <details class="lookup">
+        <summary>Find a ticket without a QR</summary>
+        <form method="post" data-lookup-form>
+          <label for="door-reference">Order or ticket reference</label>
+          <input id="door-reference" type="search" required maxlength="64" autocomplete="off" />
+          <button type="submit">Find tickets</button>
+        </form>
+        <p data-lookup-message role="status"></p>
+        <ul data-lookup-results></ul>
+        <p>Check the purchaser’s identity against the order before admitting a ticket manually. Ask the door lead to review refund or connectivity issues.</p>
+      </details>
     </main>
   ) : <p>Choose an event from the door list.</p>}
 </DoorLayout>
@@ -35,7 +45,7 @@ if (!event) Astro.response.status = 404;
     manual_review_required: { title: 'Partial refund — manual review required', message: 'This order has been partially refunded, but Amped Up does not yet have a ticket-level refund allocation. This ticket cannot be checked in automatically.', tone: 'warning' },
     wrong_event: { title: 'Wrong gig', message: 'This ticket belongs to a different event. No check-in was made.', tone: 'warning' },
     not_eligible: { title: 'Cannot admit', message: 'The order or ticket is not eligible for admission. No check-in was made.', tone: 'danger' },
-    invalid_ticket: { title: 'Invalid ticket', message: 'This is not a valid Amped Up ticket credential.', tone: 'danger' },
+    invalid_ticket: { title: 'Invalid ticket', message: 'We could not match this ticket to an eligible Amped Up ticket.', tone: 'danger' },
   };
   const root = document.querySelector<HTMLElement>('[data-event-id]');
   const form = document.querySelector<HTMLFormElement>('[data-check-in-form]');
@@ -43,32 +53,101 @@ if (!event) Astro.response.status = 404;
   const panel = document.querySelector<HTMLElement>('[data-result]');
   const title = document.querySelector<HTMLElement>('[data-result-title]');
   const message = document.querySelector<HTMLElement>('[data-result-message]');
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!root || !input || !panel || !title || !message) return;
-    const token = input.value.trim();
-    if (!token) return;
-    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (button) button.disabled = true;
+  const endpoint = `/api/admin/events/${encodeURIComponent(root?.dataset.eventId ?? '')}`;
+  let checkingIn = false;
+
+  async function checkIn(body: { token: string } | { reference: string; identityChecked: true }) {
+    if (!panel || !title || !message || checkingIn) return false;
+    checkingIn = true;
     try {
-      const response = await fetch(`/api/admin/events/${encodeURIComponent(root.dataset.eventId ?? '')}/check-in`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+      const response = await fetch(`${endpoint}/check-in`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
       });
       const data = await response.json() as { outcome?: Outcome; checkedInAt?: string };
       const result = response.ok && data.outcome ? copy[data.outcome] : undefined;
       panel.dataset.tone = result?.tone ?? 'danger';
       title.textContent = result?.title ?? 'Could not check ticket';
-      message.textContent = result ? `${result.message}${data.outcome === 'already_checked_in' && data.checkedInAt ? ` Original check-in: ${data.checkedInAt}.` : ''}` : 'Please try again or contact an administrator.';
-      panel.hidden = false;
-      input.value = '';
-      input.focus();
+      message.textContent = result
+        ? `${result.message}${data.outcome === 'already_checked_in' && data.checkedInAt ? ` Original check-in: ${data.checkedInAt}.` : ''}`
+        : 'Please try again or contact the door lead.';
+      return data.outcome === 'admitted' || data.outcome === 'already_checked_in';
     } catch {
       panel.dataset.tone = 'danger';
-      title.textContent = 'Could not check ticket';
-      message.textContent = 'The scanner could not reach the check-in service.';
-      panel.hidden = false;
+      title.textContent = 'Could not reach check-in';
+      message.textContent = 'Verify admission with the door lead before letting anyone in.';
+      return false;
     } finally {
-      if (button) button.disabled = false;
+      panel.hidden = false;
+      checkingIn = false;
+    }
+  }
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const token = input?.value.trim();
+    if (!token || !input || checkingIn) return;
+    await checkIn({ token });
+    input.value = '';
+    input.focus();
+  });
+
+  const lookupForm = document.querySelector<HTMLFormElement>('[data-lookup-form]');
+  const lookupInput = document.querySelector<HTMLInputElement>('#door-reference');
+  const lookupMessage = document.querySelector<HTMLElement>('[data-lookup-message]');
+  const lookupResults = document.querySelector<HTMLElement>('[data-lookup-results]');
+  const lookupCopy = {
+    issued: 'Ready to check in',
+    already_checked_in: 'Already used',
+    manual_review_required: 'Refund review required',
+    not_eligible: 'Cannot admit',
+  };
+
+  lookupForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!lookupInput || !lookupMessage || !lookupResults) return;
+    const reference = lookupInput.value.trim();
+    if (!reference) return;
+    const submit = lookupForm.querySelector('button');
+    if (submit?.disabled) return;
+    if (submit) submit.disabled = true;
+    lookupMessage.textContent = 'Finding tickets…';
+    lookupResults.replaceChildren();
+    try {
+      const response = await fetch(`${endpoint}/ticket-lookup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      });
+      if (!response.ok) throw new Error('Unable to look up tickets');
+      const { tickets } = await response.json() as { tickets: import('@/services/tickets/check-in').DoorLookupTicket[] };
+      lookupMessage.textContent = tickets.length ? `${tickets.length} ticket(s) found` : 'No matching tickets for this gig.';
+      for (const ticket of tickets) {
+        const row = document.createElement('li');
+        const label = document.createElement('p');
+        label.textContent = `${ticket.reference} · ${ticket.ticketType} · Order ${ticket.orderReference} · ${ticket.customerName} · ${lookupCopy[ticket.eligibility]}`;
+        row.appendChild(label);
+        if (ticket.eligibility === 'issued') {
+          const admit = document.createElement('button');
+          admit.type = 'button';
+          admit.textContent = 'Check in after ID check';
+          admit.addEventListener('click', async () => {
+            if (checkingIn || !window.confirm('Have you verified the purchaser and selected the correct ticket?')) return;
+            admit.disabled = true;
+            const used = await checkIn({ reference: ticket.reference, identityChecked: true });
+            label.textContent = used ? `${ticket.reference} · already checked in` : label.textContent;
+            admit.disabled = used;
+            panel?.scrollIntoView({ block: 'nearest' });
+          });
+          row.appendChild(admit);
+        }
+        lookupResults.appendChild(row);
+      }
+    } catch {
+      lookupMessage.textContent = 'Ticket lookup is unavailable. Ask the door lead before admitting anyone manually.';
+    } finally {
+      if (submit) submit.disabled = false;
     }
   });
 </script>
@@ -79,6 +158,8 @@ if (!event) Astro.response.status = 404;
   form { display: grid; gap: var(--s-3); }
   input { min-height: 3.5rem; width: 100%; padding: var(--s-3); }
   button { min-height: 3.5rem; border: 0; border-radius: var(--r); background: var(--volt); color: var(--text-on-accent); font-weight: 700; }
+  .lookup { display: grid; gap: var(--s-3); }
+  .lookup li { margin-block: var(--s-3); }
   .result { padding: var(--s-5); border: 3px solid var(--go); border-radius: var(--r); }
   .result[data-tone="warning"] { border-color: var(--warn); }
   .result[data-tone="danger"] { border-color: var(--stop); }

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openEphemeralDatabase } from '../../src/db/local.ts';
 import { migrate } from '../../src/db/migrations.ts';
 import { applySeed } from '../../src/db/seed.ts';
+import { createD1RefundRecording, refundOperatorAllowed } from '../../src/services/orders/refunds.ts';
 import { createD1OrderMutations } from '../../src/services/orders/service.ts';
 import { createMockPaymentProvider } from '../../src/services/payments/mock.ts';
 import { createD1TicketIssuance } from '../../src/services/tickets/issuance.ts';
@@ -41,9 +42,10 @@ describe('AMPED-08B signed admission credentials', () => {
     const checkout = await orders.beginPayment(created.orderId, provider, 'https://amped.test/checkout/return');
     await orders.confirmPayment(created.orderId, checkout.checkoutId, provider);
     await createD1TicketIssuance(db, () => NOW).issuePaidOrder(created.orderId);
-    const row = await db.prepare('select id, credential_id from tickets where order_id = ?1')
-      .bind(created.orderId).first<{ id: string; credential_id: string }>();
-    return { orderId: created.orderId, ticketId: row!.id, credentialId: row!.credential_id,
+    const row = await db.prepare('select id, credential_id, reference from tickets where order_id = ?1')
+      .bind(created.orderId).first<{ id: string; credential_id: string; reference: string }>();
+    return { orderId: created.orderId, orderReference: created.reference, total: created.totalInPence,
+      ticketReference: row!.reference, ticketId: row!.id, credentialId: row!.credential_id,
       token: await tokens.sign(row!.credential_id) };
   }
 
@@ -177,4 +179,51 @@ describe('AMPED-08B signed admission credentials', () => {
     expect(admissionOrderPolicy('paid')).toBe('eligible');
     expect(admissionOrderPolicy('partially_refunded')).toBe('manual_review_required');
   });
+  it('finds tickets by exact reference for the chosen gig and records manual admission once', async () => {
+    const ticket = await paidTicket();
+    const scanner = createD1TicketCheckIn(db, tokens, () => NOW);
+    const operator = 'door@example.invalid';
+    expect(await scanner.lookup('different-gig', ticket.orderReference)).toEqual([]);
+    expect(await scanner.lookup(EVENT, ticket.orderReference.toLowerCase())).toEqual([
+      expect.objectContaining({ reference: ticket.ticketReference, eligibility: 'issued' }),
+    ]);
+    expect((await evidence(ticket.ticketId)).checkins).toBe(0);
+    expect((await scanner.manual(ticket.ticketReference, 'different-gig', operator)).outcome).toBe('invalid_ticket');
+    expect((await scanner.manual(ticket.ticketReference, EVENT, operator)).outcome).toBe('admitted');
+    expect((await scanner.scan(ticket.token, EVENT, operator)).outcome).toBe('already_checked_in');
+    expect((await scanner.lookup(EVENT, ticket.ticketReference))[0]?.eligibility).toBe('already_checked_in');
+    expect(await db.prepare('select method, operator_email from checkins where ticket_id = ?')
+      .bind(ticket.ticketId).first()).toEqual({ method: 'manual', operator_email: operator });
+    expect((await evidence(ticket.ticketId)).audits).toBe(1);
+  });
+
+  it('fails closed for refund recording without the named operator roster', () => {
+    expect(refundOperatorAllowed('owner@example.invalid', undefined)).toBe(false);
+    expect(refundOperatorAllowed('door@example.invalid', 'owner@example.invalid')).toBe(false);
+    expect(refundOperatorAllowed('OWNER@example.invalid', ' backup@example.invalid, owner@example.invalid ')).toBe(true);
+  });
+
+  it('records external refund evidence once, refuses over-credit and blocks refunded admission', async () => {
+    const ticket = await paidTicket();
+    await db.prepare("update orders set payment_provider = 'sumup' where id = ?").bind(ticket.orderId).run();
+    const record = createD1RefundRecording(db, () => NOW);
+    const scanner = createD1TicketCheckIn(db, tokens, () => NOW);
+    const operator = 'owner@example.invalid';
+    const partial = { evidenceReference: 'synthetic_refund_1', amountInPence: 100 };
+    const results = await Promise.all(Array.from({ length: 6 }, () => record(ticket.orderId, partial, operator)));
+    expect(results.filter((result) => result.recorded)).toHaveLength(1);
+    expect((await scanner.lookup(EVENT, ticket.ticketReference))[0]?.eligibility).toBe('manual_review_required');
+    expect((await scanner.manual(ticket.ticketReference, EVENT, operator)).outcome).toBe('manual_review_required');
+    await expect(record(ticket.orderId, { ...partial, amountInPence: 101 }, operator)).rejects.toThrow(/evidence/i);
+    await expect(record(ticket.orderId, { evidenceReference: 'synthetic_refund_over', amountInPence: ticket.total }, operator)).rejects.toThrow(/balance/i);
+    const full = { evidenceReference: 'synthetic_refund_2', amountInPence: ticket.total - 100 };
+    expect(await record(ticket.orderId, full, operator)).toEqual({ recorded: true });
+    expect(await record(ticket.orderId, full, operator)).toEqual({ recorded: false });
+    expect((await scanner.scan(ticket.token, EVENT, operator)).outcome).toBe('not_eligible');
+    expect((await evidence(ticket.ticketId)).ticket?.status).toBe('refunded');
+    const audit = await db.prepare("select count(*) n from audit_log where entity_id = ? and action = 'order.refund_recorded'")
+      .bind(ticket.orderId).first<{ n: number }>();
+    expect(audit?.n).toBe(2);
+  });
+
 });

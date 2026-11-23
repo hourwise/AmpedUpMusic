@@ -23,7 +23,8 @@
 import type { APIRoute } from 'astro';
 import { getCheckout } from '@/services/index.ts';
 import { ValidationError } from '@/lib/validation.ts';
-import { PaymentConfigurationError, SumUpError } from '@/services/payments/sumup/types.ts';
+import { PaymentConfigurationError } from '@/services/payments/sumup/types.ts';
+import { CheckoutAttemptConflict, validCheckoutAttemptKey } from '@/services/orders/service.ts';
 import { fail, fromError, json, readJson } from '../admin/gigs/_respond.ts';
 
 /** The local, non-authoritative pending page the customer comes back to. */
@@ -49,16 +50,16 @@ function parse(
   }
 
   const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
-  if (!eventId) fields.eventId = 'Choose a gig.';
+  if (!eventId || eventId.length > 128) fields.eventId = 'Choose a gig.';
 
   const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
-  if (customerName.length < 2) fields.customerName = 'Enter your name.';
+  if (customerName.length < 2 || customerName.length > 120) fields.customerName = 'Enter your name (up to 120 characters).';
 
   const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim() : '';
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customerEmail)) fields.customerEmail = 'Enter a valid email address.';
+  if (customerEmail.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customerEmail)) fields.customerEmail = 'Enter a valid email address.';
 
-  if (!Array.isArray(body.items) || body.items.length === 0) {
-    fields.items = 'Choose at least one ticket.';
+  if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 10) {
+    return { ok: false, fields: { ...fields, items: 'Choose between one and ten ticket types.' } };
   }
   const items = Array.isArray(body.items)
     ? body.items.map((entry) => {
@@ -73,9 +74,9 @@ function parse(
       })
     : [];
 
-  if (Object.values(fields).some(Boolean)) return { ok: false, fields };
-
   const customerPhone = typeof body.customerPhone === 'string' ? body.customerPhone.trim() : '';
+  if (customerPhone.length > 40) fields.customerPhone = 'Enter a shorter phone number.';
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
   return {
     ok: true,
     value: {
@@ -90,6 +91,8 @@ function parse(
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  const key = request.headers.get('Checkout-Attempt');
+  if (!validCheckoutAttemptKey(key)) return fail(400, 'invalid-attempt');
   const body = await readJson(request);
   if (!body) return fail(400, 'invalid');
 
@@ -103,45 +106,18 @@ export const POST: APIRoute = async ({ request }) => {
 
   try {
     const { orders, provider } = getCheckout();
-    const created = await orders.createOrder(input);
-    const begun = await orders.beginPayment(created.orderId, provider, returnUrl);
-
-    // Defence in depth: the redirect handed to a browser is always the
-    // provider's own https URL. If it is ever anything else, refuse rather
-    // than forward - the order simply stays awaiting_payment and expires.
-    if (!isHttpsProviderUrl(begun.redirectUrl)) {
-      return fail(503, 'checkout-unavailable');
+    const started = await orders.startHostedCheckout(input, provider, returnUrl, key);
+    if (started.state !== 'ready') {
+      return json({ ok: true, ...started }, started.state === 'pending' ? 202 : 200);
     }
-
     return json(
-      {
-        ok: true,
-        orderId: created.orderId,
-        reference: created.reference,
-        totalInPence: created.totalInPence,
-        checkoutId: begun.checkoutId,
-        redirectUrl: begun.redirectUrl,
-        expiresAt: begun.expiresAt,
-      },
-      201,
+      { ok: true, state: 'ready', ...started.checkout, totalInPence: started.totalInPence },
+      started.created ? 201 : 200,
     );
   } catch (error) {
     if (error instanceof ValidationError) return fail(400, 'invalid', error.fields);
-    // Provider and configuration failures are flattened to one safe message.
-    // SumUp's status code, error body and our credentials never reach a
-    // customer; the categorised SumUpError stays server-side for 07D.
-    if (error instanceof PaymentConfigurationError || error instanceof SumUpError) {
-      return fail(503, 'checkout-unavailable');
-    }
+    if (error instanceof CheckoutAttemptConflict) return fail(409, 'attempt-conflict');
+    if (error instanceof PaymentConfigurationError) return fail(503, 'checkout-unavailable');
     return fromError(error);
   }
 };
-
-/** A hosted checkout URL must be absolute https before a browser follows it. */
-function isHttpsProviderUrl(value: string): boolean {
-  try {
-    return new URL(value).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}

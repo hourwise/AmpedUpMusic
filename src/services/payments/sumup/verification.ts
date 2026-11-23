@@ -78,6 +78,7 @@ export type VerificationOutcome =
   | {
       kind: 'not-paid';
       status: string;
+      decline?: { orderId: string; checkoutId: string };
       orderReference: string;
       evidence: ProviderPaymentEvidence;
     }
@@ -173,7 +174,16 @@ export function correlateCheckout(
   }
 
   if (status !== 'PAID') {
-    return { kind: 'not-paid', status, orderReference: local.reference, evidence };
+    const decline = status === 'FAILED' && !transaction &&
+      text(payload.id) === local.paymentReference &&
+      text(payload.checkout_reference) === local.reference &&
+      evidence.amountInPence === local.totalInPence &&
+      text(payload.currency) === 'GBP' &&
+      text(payload.merchant_code) === expectedMerchantCode;
+    return {
+      kind: 'not-paid', status, orderReference: local.reference, evidence,
+      ...(decline ? { decline: { orderId: local.orderId, checkoutId: local.paymentReference } } : {}),
+    };
   }
 
   // 1. The checkout SumUp described is the one we stored on this order.

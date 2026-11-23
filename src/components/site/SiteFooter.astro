@@ -1,13 +1,5 @@
 ---
-/**
- * Site footer: navigation, mailing list, photography credit, legal.
- *
- * The mailing list form posts nowhere during AMPED-01 - it is marked with
- * data-mock so the scaffold cannot be mistaken for a working signup, and
- * AMPED-10B replaces it with a real endpoint plus Turnstile.
- */
 import Wordmark from './Wordmark.astro';
-import Button from '@/components/ui/Button.astro';
 import { FOOTER_LEGAL_NAV, PUBLIC_NAV, SITE } from '@/lib/site.ts';
 
 const year = new Date().getFullYear();
@@ -37,28 +29,10 @@ const year = new Date().getFullYear();
         </ul>
       </nav>
 
-      <div class="footer-signup">
-        <h2 class="eyebrow">Gig alerts</h2>
-        <p class="footer-signup-copy">
-          One email when a new gig goes on sale. Nothing else, ever, and one click to stop.
-        </p>
-        <form class="signup-form" data-mock="AMPED-10B mailing list capture">
-          <label class="visually-hidden" for="footer-email">Email address</label>
-          <input
-            id="footer-email"
-            type="email"
-            name="email"
-            inputmode="email"
-            autocomplete="email"
-            placeholder="you@example.com"
-            required
-          />
-          <Button type="submit" variant="volt" size="md">Join</Button>
-        </form>
-        <p class="footer-consent">
-          By joining you agree to our <a href="/privacy">privacy notice</a>. We never sell your
-          details.
-        </p>
+      <div class="footer-contact">
+        <h2 class="eyebrow">Ticket help</h2>
+        <p><a href="/contact#ticket-support">Contact the ticket team</a></p>
+        <p><a href={`mailto:${SITE.ticketsEmail}`}>{SITE.ticketsEmail}</a></p>
       </div>
     </div>
 
@@ -66,13 +40,12 @@ const year = new Date().getFullYear();
       <p>
         Live photography by
         <a href={SITE.photographyPartner.url} rel="noopener">{SITE.photographyPartner.name}</a>.
-        {SITE.photographyPartner.blurb}
       </p>
     </div>
 
     <div class="footer-bottom">
       <p class="footer-legal-line">
-        &copy; {year} {SITE.name}. Registered in England.
+        &copy; {year} {SITE.name}.
       </p>
       <ul class="footer-legal">
         {FOOTER_LEGAL_NAV.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
@@ -145,51 +118,14 @@ const year = new Date().getFullYear();
     font-size: var(--step--1);
   }
 
-  .footer-signup {
+  .footer-contact {
     display: grid;
     gap: var(--s-3);
     align-content: start;
+    overflow-wrap: anywhere;
   }
 
-  .footer-signup-copy {
-    color: var(--text-muted);
-    font-size: var(--step--1);
-    max-width: 38ch;
-  }
-
-  .signup-form {
-    display: flex;
-    gap: var(--s-2);
-    flex-wrap: wrap;
-  }
-
-  .signup-form input {
-    flex: 1 1 12rem;
-    min-height: 2.75rem;
-    padding: var(--s-2) var(--s-4);
-    background: var(--ink-inset);
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--r-pill);
-    color: var(--text);
-  }
-
-  .signup-form input::placeholder {
-    color: var(--text-faint);
-  }
-
-  .signup-form input:focus-visible {
-    border-color: var(--volt);
-  }
-
-  .footer-consent {
-    font-size: var(--step--2);
-    color: var(--text-faint);
-    max-width: 40ch;
-  }
-
-  .footer-consent a {
-    color: var(--text-muted);
-  }
+  .footer-contact a { color: var(--volt); }
 
   .footer-photography {
     margin-top: var(--s-7);

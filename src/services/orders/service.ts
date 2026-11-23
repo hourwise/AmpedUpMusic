@@ -74,6 +74,45 @@ export interface BegunPayment {
   expiresAt: string;
 }
 
+export type CheckoutStatus = {
+  state: 'pending' | 'declined' | 'confirmed' | 'failed' | 'review' | 'refunded';
+  reference: string;
+  resumeUrl?: string;
+};
+
+export type HostedCheckoutStart =
+  | { state: 'ready'; created: boolean; checkout: BegunPayment; totalInPence: number }
+  | CheckoutStatus;
+
+interface CheckoutAttempt {
+  keyHash: string;
+  requestHash: string;
+}
+
+interface CheckoutAttemptRow {
+  id: string;
+  reference: string;
+  status: OrderStatus;
+  total_in_pence: number;
+  reservation_expires_at: string | null;
+  payment_reference: string | null;
+  hosted_checkout_url: string | null;
+  checkout_request_hash: string;
+  event_status: string;
+  payment_attempt_declined: number;
+}
+
+export class CheckoutAttemptConflict extends Error {}
+
+export function validCheckoutAttemptKey(key: string | null): key is string {
+  return key !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key);
+}
+
+async function checkoutDigest(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export interface ConfirmedPayment {
   orderId: string;
   status: OrderStatus;
@@ -142,6 +181,9 @@ export interface PaymentCorrelationSnapshot {
 
 export interface OrderMutationService {
   createOrder(input: CheckoutInput): Promise<CreatedOrder>;
+  startHostedCheckout(input: CheckoutInput, provider: PaymentProvider, returnUrl: string, key: string): Promise<HostedCheckoutStart>;
+  getCheckoutStatus(key: string, allowResume?: boolean): Promise<CheckoutStatus | null>;
+  noteVerifiedDecline(orderId: string, checkoutId: string): Promise<void>;
   /**
    * Create the provider checkout and activate the local reservation.
    *
@@ -256,7 +298,113 @@ class D1OrderMutations implements OrderMutationService {
     private readonly referenceSource?: () => string,
   ) {}
 
-  async createOrder(input: CheckoutInput): Promise<CreatedOrder> {
+  createOrder(input: CheckoutInput): Promise<CreatedOrder> {
+    return this.insertOrder(input);
+  }
+
+  async startHostedCheckout(
+    input: CheckoutInput,
+    provider: PaymentProvider,
+    returnUrl: string,
+    key: string,
+  ): Promise<HostedCheckoutStart> {
+    const items = this.normaliseItems(input.items);
+    items.sort((left, right) => left.ticketTypeId.localeCompare(right.ticketTypeId));
+    const requestHash = await checkoutDigest(JSON.stringify([
+      input.eventId, items, input.customerName, input.customerEmail,
+      input.customerPhone ?? null, Boolean(input.marketingOptIn),
+    ]));
+    const keyHash = await checkoutDigest(key);
+    const existing = await this.findCheckoutAttempt(keyHash);
+    if (existing) return this.resumeHostedCheckout(existing, requestHash);
+
+    let order: CreatedOrder;
+    try {
+      // Only the writer that durably inserts this key can send a create POST.
+      // After a crash or timeout we keep the claim and never guess that the
+      // provider did nothing. An operator can correlate by the order reference.
+      order = await this.insertOrder({ ...input, items }, { keyHash, requestHash });
+    } catch (error) {
+      const claimed = await this.findCheckoutAttempt(keyHash);
+      if (claimed) return this.resumeHostedCheckout(claimed, requestHash);
+      throw error;
+    }
+
+    try {
+      const checkout = await this.beginPayment(order.orderId, provider, returnUrl, true);
+      return { state: 'ready', created: true, checkout, totalInPence: order.totalInPence };
+    } catch (error) {
+      if (error instanceof ConflictError || error instanceof NotFoundError || error instanceof ValidationError) {
+        // A failed sale gate never exposes the hosted URL.
+        await this.cancelOrder(order.orderId);
+        throw error;
+      }
+      if (provider.isDefinitiveCheckoutFailure?.(error)) {
+        await this.cancelOrder(order.orderId);
+        return { state: 'failed', reference: order.reference };
+      }
+      return { state: 'pending', reference: order.reference };
+    }
+  }
+
+  async getCheckoutStatus(key: string, allowResume = false): Promise<CheckoutStatus | null> {
+    const attempt = await this.findCheckoutAttempt(await checkoutDigest(key));
+    if (!attempt) return null;
+    const status = this.checkoutStatus(attempt);
+    const checkout = allowResume ? this.reusableCheckout(attempt, status) : null;
+    return checkout ? { ...status, resumeUrl: checkout.redirectUrl } : status;
+  }
+
+  async noteVerifiedDecline(orderId: string, checkoutId: string): Promise<void> {
+    await this.db.prepare(
+      "update orders set payment_attempt_declined = 1 where id = ?1 and payment_reference = ?2 " +
+      "and checkout_attempt_hash is not null and status = 'awaiting_payment' and payment_attempt_declined = 0",
+    ).bind(orderId, checkoutId).run();
+  }
+
+  private async findCheckoutAttempt(keyHash: string): Promise<CheckoutAttemptRow | null> {
+    return this.db.prepare(
+      'select o.id, o.reference, o.status, o.total_in_pence, o.reservation_expires_at, ' +
+      'o.payment_reference, o.hosted_checkout_url, o.checkout_request_hash, o.payment_attempt_declined, e.status as event_status ' +
+      'from orders o join events e on e.id = o.event_id where o.checkout_attempt_hash = ?1',
+    ).bind(keyHash).first<CheckoutAttemptRow>();
+  }
+
+  private checkoutStatus(order: CheckoutAttemptRow): CheckoutStatus {
+    let state: CheckoutStatus['state'] = 'pending';
+    if (order.status === 'paid') state = 'confirmed';
+    else if (order.status === 'cancelled') state = 'failed';
+    else if (order.status === 'refunded') state = 'refunded';
+    else if (order.status === 'partially_refunded' || order.status === 'expired' ||
+             (order.reservation_expires_at && Date.parse(order.reservation_expires_at) <= this.now().getTime())) {
+      state = 'review';
+    } else if (order.payment_attempt_declined === 1) state = 'declined';
+    return { state, reference: order.reference };
+  }
+
+  private resumeHostedCheckout(order: CheckoutAttemptRow, requestHash: string): HostedCheckoutStart {
+    if (order.checkout_request_hash !== requestHash) throw new CheckoutAttemptConflict();
+    const status = this.checkoutStatus(order);
+    const checkout = this.reusableCheckout(order, status);
+    return checkout
+      ? { state: 'ready', created: false, totalInPence: order.total_in_pence, checkout }
+      : status;
+  }
+
+  private reusableCheckout(order: CheckoutAttemptRow, status: CheckoutStatus): BegunPayment | null {
+    if (status.state !== 'pending' || order.status !== 'awaiting_payment' ||
+        order.event_status !== 'published' || !order.hosted_checkout_url ||
+        !order.payment_reference || !order.reservation_expires_at) return null;
+    return {
+      orderId: order.id,
+      reference: order.reference,
+      checkoutId: order.payment_reference,
+      redirectUrl: order.hosted_checkout_url,
+      expiresAt: order.reservation_expires_at,
+    };
+  }
+
+  private async insertOrder(input: CheckoutInput, checkoutAttempt?: CheckoutAttempt): Promise<CreatedOrder> {
     const items = this.normaliseItems(input.items);
     const event = await this.db
       .prepare(`select status from events where id = ?1 and ${SELLABLE_EVENT_STATUS_SQL}`)
@@ -299,8 +447,8 @@ class D1OrderMutations implements OrderMutationService {
       const statements: D1PreparedStatement[] = [
         this.db
           .prepare(
-            'insert into orders (id, reference, event_id, customer_name, customer_email, customer_phone, status, total_in_pence, fee_in_pence, marketing_opt_in, created_at, updated_at) ' +
-              "values (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, 0, ?8, ?9, ?9)",
+            'insert into orders (id, reference, event_id, customer_name, customer_email, customer_phone, status, total_in_pence, fee_in_pence, marketing_opt_in, created_at, updated_at, checkout_attempt_hash, checkout_request_hash) ' +
+              "values (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, 0, ?8, ?9, ?9, ?10, ?11)",
           )
           .bind(
             orderId,
@@ -312,6 +460,8 @@ class D1OrderMutations implements OrderMutationService {
             total,
             input.marketingOptIn ? 1 : 0,
             at,
+            checkoutAttempt?.keyHash ?? null,
+            checkoutAttempt?.requestHash ?? null,
           ),
       ];
       for (const entry of captured) {
@@ -348,6 +498,7 @@ class D1OrderMutations implements OrderMutationService {
     orderId: string,
     provider: PaymentProvider,
     returnUrl: string,
+    persistHostedUrl = false,
   ): Promise<BegunPayment> {
     assertAbsoluteReturnUrl(returnUrl);
 
@@ -372,6 +523,10 @@ class D1OrderMutations implements OrderMutationService {
       returnUrl,
     });
 
+    if (persistHostedUrl && new URL(checkout.redirectUrl).protocol !== 'https:') {
+      throw new Error('The payment provider returned an unusable hosted checkout URL.');
+    }
+
     // ONE canonical logical now for the capacity cutoff and the row's
     // updated_at - the trigger reads the same instant via NEW.updated_at.
     const now = this.now();
@@ -393,6 +548,7 @@ class D1OrderMutations implements OrderMutationService {
       expiresAt: reservationExpiresAt,
       provider: provider.name,
       reference: checkout.checkoutId,
+      hostedUrl: persistHostedUrl ? checkout.redirectUrl : undefined,
     });
     if (!acquired.acquired) throw inventoryConflict(acquired.reason);
 

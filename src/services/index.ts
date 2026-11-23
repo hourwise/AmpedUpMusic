@@ -37,7 +37,9 @@
  * cached fixture service because none exists.
  */
 
+import { DEPLOY_ENV } from '@/lib/environment.ts';
 import type { Services, SocialService } from './contracts.ts';
+import { createD1RefundRecording, refundOperatorAllowed } from './orders/refunds.ts';
 import { createD1AdminEventService } from './d1/admin.ts';
 import { createD1ArtistMutations, createD1ArtistService, type ArtistMutationService } from './d1/artists.ts';
 import { createD1AuditService } from './d1/audit.ts';
@@ -187,6 +189,19 @@ async function boundTicketTokenSecret(): Promise<string | undefined> {
 }
 const ticketTokenSecret = await boundTicketTokenSecret();
 
+async function boundRefundOperators(): Promise<string | undefined> {
+  try {
+    const runtime = (await import('cloudflare:workers')) as unknown as {
+      env?: { REFUND_OPERATOR_EMAILS?: string };
+    };
+    return runtime.env?.REFUND_OPERATOR_EMAILS;
+  } catch {
+    return undefined;
+  }
+}
+const refundOperators = await boundRefundOperators();
+
+
 /**
  * Read the email transport configuration (AMPED-08C2). Names and non-secret
  * switches only; the API key itself stays inside this module and is handed
@@ -200,6 +215,8 @@ async function boundEmailSettings(): Promise<EmailSettings> {
         RESEND_API_KEY?: string;
         EMAIL_FROM?: string;
         EMAIL_REPLY_TO?: string;
+        AMPED_ENV?: string;
+        EMAIL_ALLOWED_RECIPIENTS?: string;
       };
     };
     return {
@@ -207,6 +224,8 @@ async function boundEmailSettings(): Promise<EmailSettings> {
       RESEND_API_KEY: runtime.env?.RESEND_API_KEY,
       EMAIL_FROM: runtime.env?.EMAIL_FROM,
       EMAIL_REPLY_TO: runtime.env?.EMAIL_REPLY_TO,
+      AMPED_ENV: DEPLOY_ENV === 'staging' ? 'staging' : runtime.env?.AMPED_ENV,
+      EMAIL_ALLOWED_RECIPIENTS: runtime.env?.EMAIL_ALLOWED_RECIPIENTS,
     };
   } catch {
     // Node/Vitest, or a Worker without the variables bound.
@@ -460,6 +479,17 @@ export async function getTicketPresentation(ticketId: string): Promise<{
   return { ticketId: row.id, reference: row.reference, eventId: row.event_id,
     eventTitle: row.event_title, token, svg: renderTicketQrSvg(token) };
 }
+
+export const canRecordRefunds = (email: string | undefined) => refundOperatorAllowed(email, refundOperators);
+
+export function getRefundRecording() {
+  if (!database) throw new Error('The D1 binding "DB" is not available for refund recording.');
+  return createD1RefundRecording(database);
+}
+
+/** Checkout status reads local settlement without needing a provider credential. */
+export const getCheckoutStatus = (key: string, allowResume: boolean) =>
+  orderMutations().getCheckoutStatus(key, allowResume);
 
 /**
  * The checkout seam: the order state machine plus the REAL payment provider.

@@ -28,34 +28,16 @@ const venues = await getServices().venues.list();
 
   <div class="container-wide access">
     <div class="access-lead prose">
-      <p>
-        We would rather tell you something inconvenient than something vague. Each room below says
-        what it actually offers. If a venue cannot do something, it says so, and we will tell you
-        when the same bill is playing somewhere that can.
-      </p>
-
       <h2>Accessible viewing and personal assistants</h2>
-      <p>
-        At the venues that have them, we hold accessible viewing positions for every Amped Up show.
-        They are not sold online - book a standard ticket and then email
-        <a href={`mailto:${SITE.ticketsEmail}`}>{SITE.ticketsEmail}</a> with your order reference,
-        and we will reserve one.
-      </p>
-      <p>
-        A personal assistant comes in free of charge. Tell us at the same time and we will add them
-        to the door list. You do not need to provide evidence or fill in a form.
-      </p>
+      <p>Access arrangements vary by venue. Email <a href={`mailto:${SITE.ticketsEmail}`}>{SITE.ticketsEmail}</a> before booking to discuss viewing positions, personal assistant tickets or help at the door.</p>
 
       <h2>On the door</h2>
-      <p>
-        If queueing is difficult, tell a member of staff at the front of the queue and we will bring
-        you in. If your phone has died or the QR code will not scan, we can find your order by name,
-        email address or order reference.
-      </p>
+      <p>Bring your ticket QR code on your phone or as a printout. If it won’t scan, speak to the door team and have your order reference ready if you have it.</p>
     </div>
 
     <section aria-labelledby="venues-heading" class="access-venues">
       <h2 class="display display-md" id="venues-heading">Venue by venue</h2>
+      {venues.length === 0 && <p>Contact us for information about a specific venue.</p>}
       <ul class="access-list">
         {
           venues.map((venue) => (
@@ -78,22 +60,7 @@ const venues = await getServices().venues.list();
 
     <section aria-labelledby="site-heading" class="prose">
       <h2 id="site-heading">This website</h2>
-      <p>We have built this site to be usable without a mouse, without images and without JavaScript.</p>
-      <ul>
-        <li>Every interactive control can be reached and operated with a keyboard, and the focus outline is deliberately loud.</li>
-        <li>Text resizes with your browser settings; nothing is set in fixed pixels.</li>
-        <li>
-          Ticket availability is never communicated by colour alone - every state has its own
-          wording as well as its own colour.
-        </li>
-        <li>Animations are subtle and are switched off entirely if your system asks for reduced motion.</li>
-        <li>Every photograph carries a text description.</li>
-        <li>Contrast is tested against WCAG 2.2 AA at minimum.</li>
-      </ul>
-      <p>
-        If something on this site does not work for you, tell us and we will fix it. That is a
-        standing commitment, not a form of words.
-      </p>
+      <p>Ticket availability is shown in text as well as colour. Online checkout needs JavaScript. Contact the ticket team if you need help booking or using this site.</p>
       <div class="access-actions">
         <Button href="/contact" variant="volt" size="lg">Tell us about a problem</Button>
       </div>

@@ -96,6 +96,10 @@ describe('admin noindex', () => {
 
     for (const file of files) {
       const source = readFileSync(file, 'utf8');
+      if (file === join(root, 'src', 'pages', 'admin', 'door', '[eventId].astro')) {
+        expect(source).toMatch(/return Astro\.redirect/);
+        continue;
+      }
       expect(
         /AdminLayout|DoorLayout/.test(source),
         `${file} does not use an admin/door layout`,

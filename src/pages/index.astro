@@ -73,7 +73,7 @@ const description = next
       <div class="container home-empty">
         <EmptyState
           title="Nothing in the diary just yet"
-          body="We are between announcements. Join the gig alerts list and you will hear about the next one before it goes public."
+          body="Check back for new gig announcements or follow Amped Up on social media."
           actionHref="/contact"
           actionLabel="Get in touch"
         />
@@ -82,7 +82,7 @@ const description = next
   }
 
   <Section
-    eyebrow="On sale now"
+    eyebrow="What’s on"
     heading="Upcoming gigs"
     intro="Every Amped Up night currently announced, soonest first."
     actionHref="/gigs"
@@ -100,7 +100,7 @@ const description = next
       ) : (
         <EmptyState
           title="That is the lot for now"
-          body="The next gig above is the only date currently announced. More are being confirmed."
+          body={next ? "The gig above is the only date announced right now." : "New dates will appear here as they’re announced."}
           actionHref="/promote-with-us"
           actionLabel="Play for us"
         />
@@ -108,27 +108,29 @@ const description = next
     }
   </Section>
 
-  <Section
-    eyebrow="What it looks like"
-    heading="In the room"
-    intro={SITE.photographyPartner.blurb}
-    actionHref="/gallery"
-    actionLabel="Full gallery"
-    wide
-    tight
-  >
-    <ul class="home-gallery reveal">
-      {
-        galleryPreview.map((asset, index) => (
-          <li>
-            <a href="/gallery">
-              <img src={asset.url} alt={asset.alt} loading={index < 2 ? 'eager' : 'lazy'} decoding="async" />
-            </a>
-          </li>
-        ))
-      }
-    </ul>
-  </Section>
+  {galleryPreview.length > 0 && (
+    <Section
+      eyebrow="What it looks like"
+      heading="In the room"
+      intro={SITE.photographyPartner.blurb}
+      actionHref="/gallery"
+      actionLabel="Full gallery"
+      wide
+      tight
+    >
+      <ul class="home-gallery reveal">
+        {
+          galleryPreview.map((asset, index) => (
+            <li>
+              <a href="/gallery">
+                <img src={asset.url} alt={asset.alt} loading={index < 2 ? 'eager' : 'lazy'} decoding="async" />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </Section>
+  )}
 
   {
     past.length > 0 && (
@@ -165,12 +167,11 @@ const description = next
       <div class="home-about-text">
         <p class="eyebrow eyebrow-accent">Who we are</p>
         <h2 class="display display-md">
-          Two people, a PA and a diary full of Friday nights
+          Live music, properly promoted
         </h2>
         <p class="lede">
           Amped Up Music Promotions puts on independent live music across {SITE.region}. We book the
-          bands, hire the room, print the posters, sell the tickets and stand on the door. No agency,
-          no middle layer, no surprise fees at checkout.
+          bands, hire the room, print the posters, sell the tickets and stand on the door.
         </p>
         <div class="home-about-actions">
           <Button href="/about" variant="outline" size="md">About us</Button>
@@ -178,37 +179,6 @@ const description = next
         </div>
       </div>
 
-      <dl class="home-stats">
-        <div>
-          <dt>Gigs promoted</dt>
-          <dd>64</dd>
-        </div>
-        <div>
-          <dt>Bands put on</dt>
-          <dd>112</dd>
-        </div>
-        <div>
-          <dt>Venues</dt>
-          <dd>4</dd>
-        </div>
-        <div>
-          <dt>Booking fees</dt>
-          <dd>None</dd>
-        </div>
-      </dl>
-    </div>
-  </Section>
-
-  <Section wide tight>
-    <div class="home-alerts reveal">
-      <div>
-        <p class="eyebrow eyebrow-accent">Gig alerts</p>
-        <h2 class="display display-md">Hear first, before they sell out</h2>
-        <p class="lede">
-          One email when a new gig goes on sale. That is all it is for. Unsubscribe in one click.
-        </p>
-      </div>
-      <Button href="#footer-email" variant="volt" size="lg">Join the list</Button>
     </div>
   </Section>
 </SiteLayout>
@@ -260,6 +230,7 @@ const description = next
   }
 
   .home-about-text {
+    max-width: 64ch;
     display: grid;
     gap: var(--s-3);
   }
@@ -271,57 +242,10 @@ const description = next
     margin-top: var(--s-2);
   }
 
-  .home-stats {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s-4);
-    align-content: start;
-  }
-
-  .home-stats dt {
-    font-family: var(--font-display);
-    font-size: var(--step--2);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--text-faint);
-  }
-
-  .home-stats dd {
-    margin: 0.1em 0 0;
-    font-family: var(--font-display);
-    font-weight: 900;
-    font-stretch: 78%;
-    font-size: var(--step-3);
-    line-height: 1;
-    color: var(--volt);
-  }
-
   @media (min-width: 56rem) {
     .home-about {
-      grid-template-columns: 1.6fr 1fr;
-      gap: var(--s-8);
       padding: var(--s-8);
-      align-items: center;
     }
   }
 
-  .home-alerts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-5);
-    padding: var(--s-6);
-    border-radius: var(--r-lg);
-    border: 1px solid color-mix(in srgb, var(--volt) 28%, transparent);
-    background:
-      radial-gradient(40rem 20rem at 10% 0%, rgb(232 255 58 / 10%), transparent 70%),
-      var(--ink-raised);
-  }
-
-  .home-alerts > div {
-    display: grid;
-    gap: var(--s-2);
-    max-width: 44ch;
-  }
 </style>

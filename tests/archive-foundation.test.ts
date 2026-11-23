@@ -71,15 +71,18 @@ describe('AMPED-04C0 artist and venue archival state', () => {
       '0014',
       '0015',
       '0016',
+      '0017',
+      '0018',
+      '0019',
     ]);
-    expect(applied[applied.length - 1]?.name).toBe('0016_email_deliveries.sql');
+    expect(applied[applied.length - 1]?.name).toBe('0019_email_retry_window.sql');
   });
 
   it('is a no-op when run again', async () => {
     const before = await readAppliedMigrations(db);
     const second = await migrate(db);
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toHaveLength(16);
+    expect(second.alreadyApplied).toHaveLength(19);
     expect(await readAppliedMigrations(db)).toEqual(before);
   });
 

@@ -345,6 +345,17 @@ describe('AMPED-07C1 webhook verification', () => {
       expect(outcome.kind).toBe('not-paid');
     });
 
+    it('records a decline only when the authenticated checkout correlates', () => {
+      const declined = paidCheckout('chk_x', 'AMP-26-00001', {
+        status: 'FAILED', transactions: [],
+      });
+      expect(correlateCheckout(declined, local, MERCHANT, now)).toMatchObject({
+        kind: 'not-paid', decline: { orderId: local.orderId, checkoutId: local.paymentReference },
+      });
+      const mismatch = correlateCheckout({ ...declined, merchant_code: 'other' }, local, MERCHANT, now);
+      expect(mismatch).not.toHaveProperty('decline');
+    });
+
     it('falls back to the local clock only when SumUp omits the timestamp', () => {
       const outcome = correlateCheckout(
         paidCheckout('chk_x', 'AMP-26-00001', {

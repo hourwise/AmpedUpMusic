@@ -35,6 +35,7 @@ export default {
         discrepancies: summary.discrepancies,
         fulfilment: summary.fulfilment,
         credentials: summary.credentials,
+        email: summary.email,
       }));
     }));
   },

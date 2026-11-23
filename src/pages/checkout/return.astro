@@ -1,91 +1,118 @@
 ---
-/**
- * /checkout/return - the page a customer lands on after the SumUp Hosted
- * Checkout (AMPED-07B).
- *
- * This page has NO authority over payment and deliberately knows nothing.
- *
- * It does not look up an order, read a query parameter, call SumUp, or write
- * anything. It cannot: the server never told the browser which order this is,
- * and the only thing a return URL proves is that a browser was pointed at it.
- * A customer can reach this page by typing the address, by abandoning the
- * hosted page, or by paying successfully, and all three must render the same
- * words - otherwise the page would be making a claim it has no way to check.
- *
- * `?status=paid` therefore changes nothing here. Authoritative confirmation is
- * AMPED-07C's job, server-side, by reading the state back from SumUp.
- *
- * The same ignorance cuts the other way, which is easy to get wrong: the page
- * must not reassure a customer that nothing was charged, that the payment
- * failed, or that the tickets are back on sale. A payment can succeed at SumUp
- * while our confirmation is delayed or unavailable, so "no confirmation yet"
- * is not evidence of "no charge". Telling someone their money is safe and then
- * taking it is worse than telling them to wait. The copy below therefore says
- * only what is certainly true, and tells them not to pay twice.
- *
- * Rendered on demand and never cached: the wording is about an order in
- * flight, so a stored copy in a shared cache or a back-button restore would be
- * stale the moment confirmation completes.
- */
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import PageHeader from '@/components/site/PageHeader.astro';
 import Callout from '@/components/ui/Callout.astro';
 import Button from '@/components/ui/Button.astro';
 
 export const prerender = false;
-
 Astro.response.headers.set('Cache-Control', 'no-store, max-age=0');
 ---
 
-<SiteLayout
-  title="Confirming your payment"
-  description="We are confirming your payment with the payment provider."
-  noindex
->
+<SiteLayout title="Payment status" description="Check the status of your Amped Up ticket payment." noindex>
   <PageHeader
     eyebrow="Checkout"
-    title="Confirming your payment"
-    intro="Hang on a moment - we are checking this with the payment provider."
+    title="Payment status"
+    intro="See what we know about your ticket payment."
     trail={[{ label: 'Home', href: '/' }]}
     wide={false}
   />
 
   <div class="container return-page">
-    <Callout tone="info" label="In progress" title="Your payment is being confirmed">
-      <p>
-        We are confirming this with our payment provider now. Confirmation is done by our
-        servers, not by this page, so please do not treat this screen as a receipt.
-      </p>
+    <Callout tone="info" title="Waiting for your ticket email?">
+      <p><strong>Please do not pay again while we check.</strong> A delay can happen even if your payment went through.</p>
     </Callout>
 
-    <div class="prose">
-      <h2>What happens next</h2>
-      <p>
-        Tickets are issued after our servers confirm payment. This page does not display
-        tickets or a QR code. Please keep your order reference and the email address you
-        used at checkout if you need to contact us.
-      </p>
-      <p>
-        If confirmation is taking a while, please <strong>do not pay again</strong>. A delay
-        here does not mean the payment failed - it only means we have not finished checking
-        it. We verify the payment with our payment provider before any order is confirmed or
-        released, so a second attempt risks paying twice for the same tickets. Refreshing
-        this page or coming back to it does not start another payment.
-      </p>
+    <div class="prose" role="status" aria-live="polite">
+      <h2 data-status-title>Payment status unavailable</h2>
+      <p data-status-detail>We can show the status here if you started checkout in this browser tab.</p>
+      <p data-status-reference hidden></p>
+    </div>
 
-      <h2>If something looks wrong</h2>
-      <p>
-        If you need help with your order, <a href="/contact">get in touch</a> and
-        quote the name and email address you used.
-        Please do not buy again until you have heard back from us.
-      </p>
+    <div class="prose">
+      <p>Keep the email address you used at checkout and your order reference, if you have one.</p>
+      <p>If you’re unsure or your tickets haven’t arrived, <a href="/contact#ticket-support">contact the ticket team</a>.</p>
     </div>
 
     <div class="return-actions">
-      <Button href="/gigs" variant="outline">Back to what's on</Button>
+      <button class="btn btn-volt btn-md" type="button" data-resume-checkout hidden>Open existing checkout</button>
+      <button class="btn btn-solid btn-md" type="button" data-refresh-checkout hidden>Check status</button>
+      <Button href="/gigs" variant="outline">Back to what’s on</Button>
     </div>
   </div>
 </SiteLayout>
+
+<script>
+  import { latestCheckout, rememberCheckout } from '@/lib/checkout-browser';
+
+  const title = document.querySelector('[data-status-title]');
+  const detail = document.querySelector('[data-status-detail]');
+  const reference = document.querySelector<HTMLElement>('[data-status-reference]');
+  const button = document.querySelector<HTMLButtonElement>('[data-refresh-checkout]');
+  const resume = document.querySelector<HTMLButtonElement>('[data-resume-checkout]');
+  let resumeUrl: string | undefined;
+  const messages = {
+    pending: ['Confirmation pending', 'We haven’t confirmed a payment for this order yet. Please do not pay again.'],
+    declined: ['A payment attempt was declined', 'SumUp reported a declined attempt. The order is still unconfirmed. Please do not pay again while we check.'],
+    confirmed: ['Payment confirmed', 'Your payment is confirmed. Look for your tickets in your inbox and spam folder.'],
+    failed: ['Checkout did not start', 'We could not open a payment page for this attempt. You can go back to the gig to start checkout.'],
+    review: ['Payment needs review', 'This checkout is no longer open. If you tried to pay, contact the ticket team before buying again.'],
+    refunded: ['Order marked refunded', 'Our order record shows a refund. Contact the ticket team if you need help.'],
+  } satisfies Record<string, [string, string]>;
+
+  async function refresh() {
+    if (!title || !detail || !reference || !button) return;
+    try {
+      const attempt = latestCheckout();
+      if (!attempt) return;
+      button.hidden = false;
+      button.disabled = true;
+      if (resume) resume.hidden = true;
+      resumeUrl = undefined;
+      const response = await fetch('/api/checkout/status', {
+        headers: {
+          'Checkout-Attempt': attempt.key,
+          ...(attempt.redirected ? {} : { 'Checkout-Resume': '1' }),
+        },
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Status unavailable');
+      const result = await response.json() as { state: keyof typeof messages; reference: string; resumeUrl?: string };
+      const message = messages[result.state];
+      if (!message) throw new Error('Unexpected checkout state');
+      title.textContent = message[0];
+      detail.textContent = message[1];
+      reference.textContent = `Order reference: ${result.reference}`;
+      reference.hidden = false;
+      if (resume && !attempt.redirected && result.resumeUrl) {
+        resumeUrl = result.resumeUrl;
+        resume.hidden = false;
+      }
+      if (result.state === 'confirmed' || result.state === 'failed') {
+        rememberCheckout({ ...attempt, finished: true });
+      }
+    } catch {
+      title.textContent = 'Payment status unavailable';
+      detail.textContent = 'We couldn’t check your order here. Please do not make another payment while you’re unsure.';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  resume?.addEventListener('click', () => {
+    if (!resumeUrl) return;
+    try {
+      const attempt = latestCheckout();
+      const hosted = new URL(resumeUrl);
+      if (!attempt || attempt.redirected || hosted.protocol !== 'https:') return;
+      rememberCheckout({ ...attempt, redirected: true });
+      window.location.assign(hosted.toString());
+    } catch {
+      void refresh();
+    }
+  });
+  button?.addEventListener('click', refresh);
+  void refresh();
+</script>
 
 <style>
   .return-page {

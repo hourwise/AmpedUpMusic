@@ -72,6 +72,8 @@ interface Env {
   EMAIL_FROM?: string;
   // Optional Reply-To for ticket email; blank or absent omits the header.
   EMAIL_REPLY_TO?: string;
+  EMAIL_ALLOWED_RECIPIENTS?: string;
+  REFUND_OPERATOR_EMAILS?: string;
   // AMPED-08B - QR admission credential signing
   TICKET_TOKEN_SECRET?: string;
   // AMPED-10A - Turnstile. The site key is public; the secret key is not.

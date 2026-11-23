@@ -15,7 +15,7 @@
  * repository.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -77,6 +77,7 @@ const DROP_ALL_SQL: readonly string[] = [
   'drop table if exists payment_discrepancies',
   'drop table if exists processed_webhooks',
   'drop table if exists email_deliveries',
+  'drop table if exists manual_refunds',
   'drop table if exists audit_log',
   'drop table if exists mailing_list',
   'drop table if exists enquiries',
@@ -151,6 +152,9 @@ describe('migration runner', () => {
       '0014',
       '0015',
       '0016',
+      '0017',
+      '0018',
+      '0019',
     ]);
     expect(result.alreadyApplied).toEqual([]);
 
@@ -166,7 +170,7 @@ describe('migration runner', () => {
       )
       .all<{ id: string; name: string; checksum: string; applied_at: string }>();
 
-    expect(applied.length).toBe(16);
+    expect(applied.length).toBe(19);
     expect(withChecksums.results.map((row) => row.name)).toEqual(
       loadMigrations().map((migration) => migration.name),
     );
@@ -182,7 +186,7 @@ describe('migration runner', () => {
     const second = await migrate(db);
 
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toHaveLength(16);
+    expect(second.alreadyApplied).toHaveLength(19);
 
     // Not merely "no error": the ledger must be untouched, timestamps and all.
     expect(await readAppliedMigrations(db)).toEqual(before);
@@ -192,7 +196,30 @@ describe('migration runner', () => {
     const ids = loadMigrations().map((migration) => migration.id);
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(16);
+    expect(ids).toHaveLength(19);
+  });
+
+  it('upgrades the approved 0016 schema without changing historical orders and tickets', async () => {
+    const upgrade = await openEphemeralDatabase();
+    const dir = makeTempMigrationsDir(Object.fromEntries(loadMigrations().slice(0, 16).map((migration) =>
+      [migration.name, readFileSync(join('migrations', migration.name), 'utf8')],
+    )));
+    try {
+      await migrate(upgrade.db, { dir });
+      await applySeed(upgrade.db);
+      const snapshot = () => upgrade.db.prepare(
+        'select o.reference, o.status, count(t.id) tickets from orders o left join tickets t on t.order_id = o.id ' +
+        'group by o.reference, o.status order by o.reference',
+      ).all();
+      const before = (await snapshot()).results;
+      expect(before.length).toBeGreaterThan(0);
+      expect((await migrate(upgrade.db)).applied.map((migration) => migration.id)).toEqual(['0017', '0018', '0019']);
+      expect((await snapshot()).results).toEqual(before);
+      expect((await migrate(upgrade.db)).applied).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      await upgrade.dispose();
+    }
   });
 
   it('refuses to run if a migration that has already been applied is edited', async () => {
@@ -252,7 +279,7 @@ describe('migration runner', () => {
 
     const rebuilt = await migrate(db);
 
-    expect(rebuilt.applied).toHaveLength(16);
+    expect(rebuilt.applied).toHaveLength(19);
     expect(await schemaObjects(db)).toEqual(expected);
   });
 });
@@ -1078,7 +1105,7 @@ describe('integrity constraints', () => {
     const ledger = await db
       .prepare('select count(*) as n from schema_migrations')
       .first<{ n: number }>();
-    expect(ledger?.n).toBe(16);
+    expect(ledger?.n).toBe(19);
   });
 });
 
@@ -1150,11 +1177,13 @@ describe('indexes', () => {
       'events_slug_unique',
       'events_status_starts_at_idx',
       'mailing_list_email_unique',
+      'manual_refunds_order_idx',
       'media_assets_artist_id_idx',
       'media_assets_event_id_idx',
       'media_assets_storage_key_unique',
       'order_items_order_id_idx',
       'order_items_ticket_type_id_idx',
+      'orders_checkout_attempt_unique',
       'orders_email_intent_missing_idx',
       'orders_event_id_idx',
       'orders_payment_reference_unique',

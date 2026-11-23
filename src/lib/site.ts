@@ -26,7 +26,7 @@ export const SITE = {
   photographyPartner: {
     name: 'AnyaParallax',
     url: 'https://anyaparallax.com',
-    blurb: 'Every Amped Up night is shot by AnyaParallax. Full galleries go up within a week.',
+    blurb: 'See photographs from Amped Up shows.',
   },
 } as const;
 

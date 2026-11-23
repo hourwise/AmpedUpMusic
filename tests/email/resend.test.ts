@@ -171,6 +171,21 @@ describe('AMPED-08C2 transport selection', () => {
     }
   });
 
+  it('requires an explicit staging inbox and never sends to other addresses', async () => {
+    const config = { AMPED_ENV: 'staging', EMAIL_PROVIDER: 'resend', RESEND_API_KEY: TEST_KEY, EMAIL_FROM: FROM };
+    expect(resolveEmailTransport(config)).toEqual({ transport: null, issue: 'staging_recipient_allowlist_missing' });
+    const fake = fakeFetch(() => json({ id: 'msg_staging' }));
+    const { transport } = resolveEmailTransport({
+      ...config, EMAIL_ALLOWED_RECIPIENTS: 'inbox@example.invalid',
+    }, { fetchImpl: fake.impl });
+    expect(await transport?.send(unitMessage({ to: 'other@example.invalid' }))).toEqual({
+      class: 'permanent_failure', errorCode: 'staging_recipient_not_allowed',
+    });
+    expect(fake.calls).toHaveLength(0);
+    expect((await transport?.send(unitMessage({ to: 'inbox@example.invalid' })))?.class).toBe('accepted');
+    expect(fake.calls).toHaveLength(1);
+  });
+
   it('fails closed and names an unknown provider request', () => {
     const selection = resolveEmailTransport({
       EMAIL_PROVIDER: 'sendgrid',

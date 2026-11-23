@@ -43,6 +43,7 @@ export interface EmailDeliveryPassSummary {
   intents: EmailIntentRecoverySummary;
   /** Expired claims flipped back to retryable before this pass. */
   leasesRequeued: number;
+  heldForSafety: number;
   /** Due deliveries identified. Read-only when no transport is configured. */
   identified: number;
   /** Deliveries actually handed to a transport this pass. */
@@ -76,12 +77,16 @@ export interface EmailDeliveryPassDeps {
 
 export function createEmailDeliveryPass(deps: EmailDeliveryPassDeps): EmailDeliveryPass {
   async function run(now: Date): Promise<EmailDeliveryPassSummary> {
+    const started = performance.now();
+    const currentTime = () => new Date(now.getTime() + (performance.now() - started));
     const intents = await deps.deliveries.recoverMissingIntents(EMAIL_INTENT_RECOVERY_LIMIT, now);
     const leasesRequeued = await deps.deliveries.requeueAbandonedLeases(now);
+    const heldForSafety = await deps.deliveries.holdUnsafeDeliveries(now);
     const dueIds = await deps.deliveries.listDueIds(now, EMAIL_DUE_BATCH_LIMIT);
     const summary: EmailDeliveryPassSummary = {
       intents,
       leasesRequeued,
+      heldForSafety,
       identified: dueIds.length,
       attempted: 0,
       accepted: 0,
@@ -97,7 +102,6 @@ export function createEmailDeliveryPass(deps: EmailDeliveryPassDeps): EmailDeliv
       const token = `claim_${crypto.randomUUID()}`;
       const delivery = await deps.deliveries.claim(id, { token, now, leaseMs: EMAIL_CLAIM_LEASE_MS });
       if (!delivery) continue;
-      summary.attempted += 1;
 
       let payload: TicketConfirmationPayload;
       try {
@@ -127,6 +131,9 @@ export function createEmailDeliveryPass(deps: EmailDeliveryPassDeps): EmailDeliv
         continue;
       }
 
+      // A refund, cancellation or lease expiry during rendering vetoes the send.
+      if (!await deps.deliveries.canSendClaim(id, token, currentTime())) continue;
+      summary.attempted += 1;
       let result: TransportResult;
       try {
         result = await transport.send({

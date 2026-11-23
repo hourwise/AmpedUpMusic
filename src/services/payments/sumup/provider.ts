@@ -160,6 +160,11 @@ class SumUpPaymentProvider implements PaymentProvider {
     return { checkoutId, redirectUrl, expiresAt };
   }
 
+  isDefinitiveCheckoutFailure(error: unknown): boolean {
+    return error instanceof SumUpError && error.kind === 'http' && !error.ambiguous &&
+      [400, 401, 403, 404, 422].includes(error.status ?? 0);
+  }
+
   async confirm(checkoutId: string): Promise<{ status: 'paid' | 'pending' | 'failed'; paidAt?: string }> {
     return mapCheckoutToProviderResult(await this.client.getCheckout(checkoutId));
   }

@@ -48,6 +48,12 @@ export const EMAIL_CLAIM_LEASE_MS = 5 * 60_000;
 /** First retry delay; doubles per attempt up to the cap. */
 export const EMAIL_RETRY_BASE_MS = 5 * 60_000;
 export const EMAIL_RETRY_CAP_MS = 6 * 60 * 60_000;
+/** Resend retains a key for 24 hours. Leave a margin for the request and clock skew. */
+export const EMAIL_SAFE_RETRY_WINDOW_MS = 23 * 60 * 60_000;
+
+function retryCutoff(now: Date): string {
+  return new Date(now.getTime() - EMAIL_SAFE_RETRY_WINDOW_MS).toISOString();
+}
 
 export type EmailDeliveryState =
   | 'pending'
@@ -131,6 +137,8 @@ export interface EmailDeliveryService {
   claim(id: string, options: ClaimOptions): Promise<EmailDelivery | null>;
   /** Flip expired claims back to retryable. Returns how many were recovered. */
   requeueAbandonedLeases(now: Date): Promise<number>;
+  holdUnsafeDeliveries(now: Date): Promise<number>;
+  canSendClaim(id: string, token: string, now: Date): Promise<boolean>;
   /**
    * Record a provider-independent result for the claim we hold. Returns false
    * when the claim was lost (stale worker) and nothing was written.
@@ -224,6 +232,12 @@ const CANDIDATES_SQL = `
   limit ?3
 `;
 
+const SENDABLE_ORDER_SQL = `exists (
+  select 1 from orders o join events e on e.id = o.event_id
+  where o.id = email_deliveries.order_id and o.status = 'paid'
+    and e.status in ('published', 'completed')
+)`;
+
 const DUE_SQL = `
   select id from email_deliveries indexed by email_deliveries_due_idx
   where state in ('pending', 'retryable')
@@ -236,8 +250,10 @@ const CLAIM_SQL = `
   update email_deliveries
   set state = 'claimed', attempt_count = attempt_count + 1,
       claimed_at = ?3, lease_expires_at = ?4, last_attempt_at = ?3,
-      updated_at = ?3, claim_token = ?2, next_retry_at = null
-  where id = ?1 and (
+      updated_at = ?3, claim_token = ?2, next_retry_at = null,
+      first_attempt_at = coalesce(first_attempt_at, ?3)
+  where id = ?1 and (attempt_count = 0 or first_attempt_at > ?5)
+    and ${SENDABLE_ORDER_SQL} and (
     (state in ('pending', 'retryable')
       and (next_retry_at is null or next_retry_at <= ?3))
     or (state = 'claimed'
@@ -251,6 +267,26 @@ const REQUEUE_LEASE_SQL = `
       next_retry_at = ?1, updated_at = ?1,
       claim_token = null, claimed_at = null, lease_expires_at = null
   where state = 'claimed' and lease_expires_at is not null and lease_expires_at <= ?1
+`;
+
+const HOLD_UNSAFE_SQL = `
+  update email_deliveries
+  set state = case when attempt_count = 0 then 'permanent_failure' else 'ambiguous' end,
+      last_error_class = case when attempt_count = 0 then 'permanent_failure' else 'ambiguous' end,
+      last_error_code = case when not ${SENDABLE_ORDER_SQL} then 'order_ineligible'
+        when first_attempt_at is null then 'retry_history_unknown' else 'retry_window_closed' end,
+      last_error_message = null, next_retry_at = null, updated_at = ?1,
+      claim_token = null, claimed_at = null, lease_expires_at = null
+  where state in ('pending', 'retryable') and (
+    not ${SENDABLE_ORDER_SQL} or
+    (attempt_count > 0 and (first_attempt_at is null or first_attempt_at <= ?2))
+  )
+`;
+
+const CLAIM_SENDABLE_SQL = `
+  select id from email_deliveries
+  where id = ?1 and claim_token = ?2 and state = 'claimed' and lease_expires_at > ?3
+    and first_attempt_at > ?4 and ${SENDABLE_ORDER_SQL}
 `;
 
 const OWNED_SQL = `
@@ -448,7 +484,7 @@ export function createD1EmailDeliveries(db: D1Database): EmailDeliveryService {
     const leaseUntil = new Date(options.now.getTime() + (options.leaseMs ?? EMAIL_CLAIM_LEASE_MS)).toISOString();
     const result = await db
       .prepare(CLAIM_SQL)
-      .bind(id, options.token, at, leaseUntil)
+      .bind(id, options.token, at, leaseUntil, retryCutoff(options.now))
       .run();
     if (Number(result.meta.changes ?? 0) !== 1) return null;
     return getDelivery(id);
@@ -457,6 +493,17 @@ export function createD1EmailDeliveries(db: D1Database): EmailDeliveryService {
   async function requeueAbandonedLeases(now: Date): Promise<number> {
     const result = await db.prepare(REQUEUE_LEASE_SQL).bind(now.toISOString()).run();
     return Number(result.meta.changes ?? 0);
+  }
+
+  async function holdUnsafeDeliveries(now: Date): Promise<number> {
+    const result = await db.prepare(HOLD_UNSAFE_SQL).bind(now.toISOString(), retryCutoff(now)).run();
+    return Number(result.meta.changes ?? 0);
+  }
+
+  async function canSendClaim(id: string, token: string, now: Date): Promise<boolean> {
+    const claim = await db.prepare(CLAIM_SENDABLE_SQL)
+      .bind(id, token, now.toISOString(), retryCutoff(now)).first();
+    return claim !== null;
   }
 
   async function recordResult(
@@ -525,6 +572,8 @@ export function createD1EmailDeliveries(db: D1Database): EmailDeliveryService {
     listDueIds,
     claim,
     requeueAbandonedLeases,
+    holdUnsafeDeliveries,
+    canSendClaim,
     recordResult,
     countByState,
     listRecent,

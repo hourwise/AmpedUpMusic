@@ -132,3 +132,25 @@ describe('scaffold hygiene', () => {
     expect(readFileSync(robots, 'utf8')).toContain('Disallow: /admin');
   });
 });
+
+
+describe('ticket support and customer copy', () => {
+  it('routes ticket and promotion enquiries to published mail links', () => {
+    const contact = readFileSync(join(pages, 'contact.astro'), 'utf8');
+    const promote = readFileSync(join(pages, 'promote-with-us.astro'), 'utf8');
+    const footer = readFileSync(join(root, 'src', 'components', 'site', 'SiteFooter.astro'), 'utf8');
+    expect(contact).toContain('id="ticket-support"');
+    expect(contact).toContain('mailto:${SITE.ticketsEmail}');
+    expect(promote).toContain('mailto:${SITE.email}');
+    expect(footer).toContain('/contact#ticket-support');
+    for (const source of [contact, promote, footer]) expect(source).not.toMatch(/data-mock|<form/);
+  });
+
+  it('keeps the no-repeat-payment instruction and avoids unsupported promises', () => {
+    for (const file of ['contact.astro', 'checkout/return.astro', 'tickets.astro', 'ticket-terms.astro']) {
+      const source = readFileSync(join(pages, file), 'utf8');
+      expect(source).toMatch(/please do not pay again/i);
+      expect(source).not.toMatch(/refund automatically|within five working days|tickets go back on sale|find your order on the door by name/i);
+    }
+  });
+});

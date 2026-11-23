@@ -78,19 +78,18 @@ const label = (map: Record<string, string>, key: string | null): string | null =
       detail="Outcome unknown"
     />
     <StatCard
-      label="Accepted"
+      label="Provider accepted"
       value={counts.accepted}
       tone={counts.accepted > 0 ? 'go' : 'default'}
-      detail="Provider has it"
+      detail="Check provider for delivery"
     />
   </div>
 
   <Callout tone="info" label="Sending" title="Only an explicitly configured provider sends">
     <p>
-      Ticket email leaves the building only when the runtime is configured with a provider and a
-      verified sender; otherwise deliveries wait here and nothing is sent. <strong>Accepted</strong>
-      means the provider has taken responsibility for the message — not that the customer has read
-      it. This screen never triggers a send.
+      A configured transport will attempt eligible ticket confirmations. Use the provider message ID
+      to check delivery or bounce in the provider console. Items marked “Needs checking” require
+      investigation before any replacement message. This screen records outcomes and has no send action.
     </p>
   </Callout>
 

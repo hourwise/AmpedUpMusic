@@ -135,7 +135,7 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
           ))}
         </ul>
 
-        <form class="tickets-form" data-checkout-form>
+        <form class="tickets-form" method="post" data-checkout-form>
           <fieldset class="tickets-customer">
             <legend class="tickets-customer-legend">Your details</legend>
 
@@ -182,6 +182,7 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
               size="lg"
               block
               data-checkout
+              disabled
               inert={!anyPurchasable}
             >
               {anyPurchasable ? 'Checkout' : 'Not on sale'}
@@ -189,6 +190,8 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
           </div>
 
           <p class="checkout-error" data-checkout-error role="alert" hidden></p>
+          <p data-checkout-status hidden><a href="/checkout/return">Check payment status</a></p>
+          <noscript><p>Turn on JavaScript to book online, or <a href="/contact#ticket-support">contact the ticket team</a>.</p></noscript>
 
           <p class="checkout-secure">
             Card details are entered on SumUp's secure payment page, never on this site.
@@ -197,7 +200,6 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
 
         <ul class="tickets-reassurance">
           <li>Tickets arrive by email with a QR code. Bring your phone or a printout.</li>
-          <li>Maximum {event.ticketTypes[0]?.maxPerOrder ?? 6} tickets per order.</li>
           <li><a href="/ticket-terms">Ticket terms, refunds and cancellations</a></li>
         </ul>
       </>
@@ -206,6 +208,7 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
 </section>
 
 <script>
+  import { forgetCheckout, readCheckout, rememberCheckout } from '@/lib/checkout-browser';
   // Quantity steppers and the running total. Pure arithmetic in the browser;
   // the authoritative price is always recalculated server-side at checkout.
   const panel = document.querySelector<HTMLElement>('[data-ticket-list]');
@@ -290,95 +293,100 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
     return items;
   }
 
-  /** Turn a controlled API failure into something worth reading. */
-  function messageFor(status: number, payload: { error?: string; fields?: Record<string, string> }) {
-    const firstField = payload.fields ? Object.values(payload.fields)[0] : undefined;
-    if (status === 400) return firstField ?? 'Please check your details and try again.';
-    if (status === 404) return firstField ?? 'Those tickets are no longer on sale.';
-    if (status === 409) return firstField ?? 'Those tickets are no longer available.';
-    if (status === 503) return 'Checkout is temporarily unavailable. Please try again shortly.';
-    return 'Something went wrong starting checkout. Please try again.';
-  }
+  const statusLink = document.querySelector<HTMLElement>('[data-checkout-status]');
+  const eventId = section?.dataset.eventId;
+  const checkingMessage = 'Please do not pay again while we check your existing attempt.';
 
   function setBusy(busy: boolean) {
     submitting = busy;
     if (!(checkout instanceof HTMLButtonElement)) return;
-    checkout.disabled = busy;
-    checkout.setAttribute('aria-busy', busy ? 'true' : 'false');
+    checkout.disabled = busy || checkout.getAttribute('aria-disabled') === 'true';
+    checkout.setAttribute('aria-busy', String(busy));
   }
 
-  form?.addEventListener('submit', async (submitEvent) => {
-    submitEvent.preventDefault();
-
-    // The guard that matters for ordinary double clicks. It is a courtesy to
-    // the customer, NOT an idempotency mechanism: the server must stay correct
-    // if this request arrives twice anyway.
-    if (submitting) return;
-
-    clearError();
-
-    const eventId = section?.dataset.eventId ?? '';
-    const items = selectedItems();
-    if (items.length === 0) {
-      showError('Choose at least one ticket.');
-      return;
-    }
-    if (!eventId) {
-      showError('Something went wrong starting checkout. Please try again.');
-      return;
-    }
-
-    setBusy(true);
+  if (eventId && form) {
     try {
-      const response = await fetch('/api/checkout/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          eventId,
-          items,
-          customerName: nameInput?.value.trim() ?? '',
-          customerEmail: emailInput?.value.trim() ?? '',
-        }),
-      });
-
-      const payload = (await response.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        fields?: Record<string, string>;
-        redirectUrl?: string;
-      };
-
-      if (!response.ok || !payload.ok) {
-        showError(messageFor(response.status, payload));
-        setBusy(false);
-        return;
-      }
-
-      // The ONLY redirect target is the hosted URL the server returned, and
-      // only when it is absolute https. Nothing from this page, the query
-      // string or the response is appended to it.
-      let hosted: URL;
-      try {
-        hosted = new URL(payload.redirectUrl ?? '');
-      } catch {
-        showError('Something went wrong starting checkout. Please try again.');
-        setBusy(false);
-        return;
-      }
-      if (hosted.protocol !== 'https:') {
-        showError('Something went wrong starting checkout. Please try again.');
-        setBusy(false);
-        return;
-      }
-
-      // Deliberately left busy: the tickets are now held and the browser is
-      // leaving for SumUp. Re-enabling would invite a second order.
-      window.location.assign(hosted.toString());
-    } catch {
-      showError('Could not reach the server. Check your connection and try again.');
+      if (readCheckout(eventId) && statusLink) statusLink.hidden = false;
       setBusy(false);
+    } catch {
+      showError('Checkout needs browser storage. Please enable it or contact the ticket team.');
     }
-  });
+
+    statusLink?.querySelector('a')?.addEventListener('click', () => {
+      const attempt = readCheckout(eventId);
+      if (attempt) rememberCheckout(attempt);
+    });
+
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) setBusy(false);
+    });
+
+    form.addEventListener('submit', async (submitEvent) => {
+      submitEvent.preventDefault();
+      if (submitting) return;
+      clearError();
+      const items = selectedItems();
+      if (items.length === 0) {
+        showError('Choose at least one ticket.');
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const saved = readCheckout(eventId);
+        const previous = saved?.finished ? null : saved;
+        const attempt = previous ?? { eventId, key: crypto.randomUUID(), redirected: false };
+        rememberCheckout(attempt);
+        if (statusLink) statusLink.hidden = false;
+
+        // Once the browser has been handed off, show status instead of
+        // sending it back to the payment screen.
+        if (attempt.redirected) {
+          window.location.assign('/checkout/return');
+          return;
+        }
+
+        const response = await fetch('/api/checkout/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Checkout-Attempt': attempt.key },
+          body: JSON.stringify({
+            eventId,
+            items,
+            customerName: nameInput?.value.trim() ?? '',
+            customerEmail: emailInput?.value.trim() ?? '',
+          }),
+        });
+        const result = await response.json().catch(() => ({})) as {
+          state?: string;
+          redirectUrl?: string;
+          error?: string;
+          fields?: Record<string, string>;
+        };
+        if (response.ok && result.state === 'ready' && result.redirectUrl) {
+          const hosted = new URL(result.redirectUrl);
+          if (hosted.protocol !== 'https:') throw new Error('Invalid checkout URL');
+          rememberCheckout({ ...attempt, redirected: true });
+          window.location.assign(hosted.toString());
+          return;
+        }
+        if (response.ok && result.state === 'failed') {
+          forgetCheckout(attempt);
+          if (statusLink) statusLink.hidden = true;
+          showError('Checkout could not start. You can try again or contact the ticket team.');
+        } else if (!previous && [400, 404, 409].includes(response.status) && result.error !== 'attempt-conflict') {
+          forgetCheckout(attempt);
+          if (statusLink) statusLink.hidden = true;
+          showError(Object.values<string>(result.fields ?? {})[0] ?? 'These tickets are unavailable. Check the listing and try again.');
+        } else {
+          showError(checkingMessage);
+        }
+      } catch {
+        showError(checkingMessage);
+      }
+
+      setBusy(false);
+    });
+  }
 </script>
 
 <style>

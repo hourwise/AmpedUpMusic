@@ -116,9 +116,15 @@ export const POST: APIRoute = async ({ request }) => {
       return acknowledge();
 
     case 'not-paid':
-      // PENDING, FAILED or EXPIRED. No local state changes - a declined
-      // attempt can still be retried on SumUp's hosted page, and expiry
-      // belongs solely to the AMPED-06B reservation sweep.
+      // A correlated decline is informational. Settlement and expiry still
+      // follow their existing authorities.
+      if (outcome.decline) {
+        try {
+          await verification.orders.noteVerifiedDecline(outcome.decline.orderId, outcome.decline.checkoutId);
+        } catch {
+          return retryable();
+        }
+      }
       note('not-paid', { status: outcome.status, order: outcome.orderReference });
       return acknowledge();
 

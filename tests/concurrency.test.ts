@@ -738,6 +738,7 @@ describe('AMPED-06C oversell protection', () => {
         'mock_x',
         FIXED_NOW.toISOString(),
         'ord_plan_probe',
+        null,
       )
       .all<{ detail: string }>();
     const detail = plan.results.map((row) => row.detail).join('\n');

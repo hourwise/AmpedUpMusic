@@ -509,4 +509,35 @@ describe('AMPED-08C1 durable ticket-email outbox', () => {
     const emailsOff = readFileSync(join(root, 'src', 'pages', 'admin', 'emails.astro'), 'utf8');
     expect(emailsOff).toContain('getEmailDeliveries');
   });
+  it('quarantines unknown historical sends and expired retries without another claim', async () => {
+    const expired = await intentFor(await fulfilledOrder(1));
+    await expired.service.claim(expired.id, { now: NOW, token: 'claim_first' });
+    await expired.service.recordResult(expired.id, 'claim_first', { class: 'retryable' }, {
+      now: NOW, providerName: 'resend',
+    });
+    const legacy = await intentFor(await fulfilledOrder(1));
+    await db.prepare("update email_deliveries set state = 'retryable', attempt_count = 2 where id = ?")
+      .bind(legacy.id).run();
+    const after = new Date(NOW.getTime() + 24 * 60 * 60_000);
+    expect(await expired.service.claim(expired.id, { now: after, token: 'claim_again' })).toBeNull();
+    expect(await legacy.service.claim(legacy.id, { now: after, token: 'claim_legacy' })).toBeNull();
+    expect(await expired.service.holdUnsafeDeliveries(after)).toBeGreaterThanOrEqual(2);
+    expect(await expired.service.getDelivery(expired.id)).toMatchObject({ state: 'ambiguous', lastErrorCode: 'retry_window_closed' });
+    expect(await legacy.service.getDelivery(legacy.id)).toMatchObject({ state: 'ambiguous', lastErrorCode: 'retry_history_unknown' });
+  });
+
+  it('vetoes a claimed delivery when its order is refunded before the provider call', async () => {
+    const orderId = await fulfilledOrder(1);
+    const { id, service } = await intentFor(orderId);
+    const token = 'claim_before_refund';
+    expect(await service.claim(id, { token, now: NOW })).not.toBeNull();
+    expect(await service.canSendClaim(id, token, NOW)).toBe(true);
+    await db.prepare("update orders set status = 'refunded' where id = ?").bind(orderId).run();
+    expect(await service.canSendClaim(id, token, NOW)).toBe(false);
+    const after = new Date(NOW.getTime() + 10 * 60_000);
+    await service.requeueAbandonedLeases(after);
+    await service.holdUnsafeDeliveries(after);
+    expect(await service.getDelivery(id)).toMatchObject({ state: 'ambiguous', lastErrorCode: 'order_ineligible' });
+  });
+
 });

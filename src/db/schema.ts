@@ -331,5 +331,6 @@ export const V1_TABLES: readonly string[] = [
   'payment_discrepancy_events',
   // AMPED-08C1 - durable ticket-email outbox.
   'email_deliveries',
+  'manual_refunds',
   'schema_migrations',
 ];

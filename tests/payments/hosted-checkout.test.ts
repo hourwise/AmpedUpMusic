@@ -712,17 +712,11 @@ describe('AMPED-07B hosted checkout', () => {
     const page = readFileSync(join(root, 'src', 'pages', 'checkout', 'return.astro'), 'utf8');
     const body = page.split('---').slice(2).join('---');
 
-    it('says confirmation is pending and does not promise delivery here', () => {
-      expect(body).toMatch(/being confirmed/i);
-      expect(body).toMatch(/Tickets are issued after our servers confirm payment/i);
-      expect(body).toMatch(/does not display\s+tickets or a QR code/i);
-    });
-
-    it('never claims the payment succeeded', () => {
-      expect(body).not.toMatch(/payment successful/i);
-      expect(body).not.toMatch(/order paid/i);
-      expect(body).not.toMatch(/tickets confirmed/i);
-      expect(body).not.toMatch(/thank you for your payment/i);
+    it('defaults to unavailable and shows confirmation only from the status endpoint', () => {
+      expect(body).toMatch(/data-status-title>Payment status unavailable/);
+      expect(body).toMatch(/fetch\('\/api\/checkout\/status'/);
+      expect(body).toMatch(/confirmed: \['Payment confirmed'/);
+      expect(body).not.toMatch(/data-status-title>Payment confirmed/);
     });
 
     it('never promises that no charge was taken', () => {
@@ -745,20 +739,18 @@ describe('AMPED-07B hosted checkout', () => {
     it('tells the customer not to pay again while confirmation is pending', () => {
       // The one instruction that actually protects them from a double charge.
       expect(body).toMatch(/do not pay again/i);
-      // And an explicit promise that the status will be established for them.
-      expect(body).toMatch(/verify the payment/i);
-      // A delay is explicitly not presented as failure.
-      expect(body).toMatch(/does not mean the payment failed/i);
+      expect(body).toMatch(/A delay can happen even if your payment went through/i);
     });
 
-    it('performs no lookup, no mutation and no provider call', () => {
+    it('only reads same-origin status and never initiates payment', () => {
       // Comments may discuss SumUp; code may not touch it.
       const code = page
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
-      expect(code).not.toMatch(/getCheckout|getServices|confirmPayment|beginPayment/);
-      expect(code).not.toMatch(/\bfetch\s*\(/);
-      expect(code).not.toMatch(/sumup/i);
+      expect(code).not.toMatch(/\b(?:getCheckout|getServices|confirmPayment|beginPayment)\(/);
+      expect(code.match(/\bfetch\s*\(/g)).toHaveLength(1);
+      expect(code).not.toMatch(/method:\s*'POST'/);
+      expect(code).not.toMatch(/api\.sumup\.com|SUMUP_API_KEY/);
     });
 
     it('reads no query string, so ?status=paid changes nothing', () => {
@@ -833,21 +825,20 @@ describe('AMPED-07B hosted checkout', () => {
     it('guards against an ordinary double submit', () => {
       expect(panel).toContain('let submitting = false;');
       expect(panel).toContain('if (submitting) return;');
-      expect(panel).toContain('checkout.disabled = busy;');
+      expect(panel).toContain('checkout.disabled = busy');
     });
 
     it('handles controlled error responses', () => {
-      for (const status of ['400', '404', '409', '503']) {
-        expect(panel).toContain(`status === ${status}`);
-      }
-      expect(panel).toContain('Could not reach the server');
+      expect(panel).toContain('[400, 404, 409].includes(response.status)');
+      expect(panel).toContain('Please do not pay again while we check');
+      expect(panel).toContain("'Checkout-Attempt': attempt.key");
     });
 
     it('redirects only to an absolute https URL from the server response', () => {
       expect(panel).toContain('window.location.assign(hosted.toString())');
       expect(panel).toContain("hosted.protocol !== 'https:'");
       // The target is the response field, never anything from the page.
-      expect(panel).toContain('new URL(payload.redirectUrl');
+      expect(panel).toContain('new URL(result.redirectUrl');
     });
   });
 
