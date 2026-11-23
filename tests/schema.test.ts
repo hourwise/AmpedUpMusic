@@ -78,6 +78,7 @@ const DROP_ALL_SQL: readonly string[] = [
   'drop table if exists processed_webhooks',
   'drop table if exists email_deliveries',
   'drop table if exists manual_refunds',
+  'drop table if exists site_updates',
   'drop table if exists audit_log',
   'drop table if exists mailing_list',
   'drop table if exists enquiries',
@@ -155,6 +156,8 @@ describe('migration runner', () => {
       '0017',
       '0018',
       '0019',
+      '0020',
+      '0021',
     ]);
     expect(result.alreadyApplied).toEqual([]);
 
@@ -170,7 +173,7 @@ describe('migration runner', () => {
       )
       .all<{ id: string; name: string; checksum: string; applied_at: string }>();
 
-    expect(applied.length).toBe(19);
+    expect(applied.length).toBe(21);
     expect(withChecksums.results.map((row) => row.name)).toEqual(
       loadMigrations().map((migration) => migration.name),
     );
@@ -186,7 +189,7 @@ describe('migration runner', () => {
     const second = await migrate(db);
 
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toHaveLength(19);
+    expect(second.alreadyApplied).toHaveLength(21);
 
     // Not merely "no error": the ledger must be untouched, timestamps and all.
     expect(await readAppliedMigrations(db)).toEqual(before);
@@ -196,7 +199,7 @@ describe('migration runner', () => {
     const ids = loadMigrations().map((migration) => migration.id);
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(19);
+    expect(ids).toHaveLength(21);
   });
 
   it('upgrades the approved 0016 schema without changing historical orders and tickets', async () => {
@@ -213,7 +216,7 @@ describe('migration runner', () => {
       ).all();
       const before = (await snapshot()).results;
       expect(before.length).toBeGreaterThan(0);
-      expect((await migrate(upgrade.db)).applied.map((migration) => migration.id)).toEqual(['0017', '0018', '0019']);
+      expect((await migrate(upgrade.db)).applied.map((migration) => migration.id)).toEqual(['0017', '0018', '0019', '0020', '0021']);
       expect((await snapshot()).results).toEqual(before);
       expect((await migrate(upgrade.db)).applied).toEqual([]);
     } finally {
@@ -279,7 +282,7 @@ describe('migration runner', () => {
 
     const rebuilt = await migrate(db);
 
-    expect(rebuilt.applied).toHaveLength(19);
+    expect(rebuilt.applied).toHaveLength(21);
     expect(await schemaObjects(db)).toEqual(expected);
   });
 });
@@ -1105,7 +1108,7 @@ describe('integrity constraints', () => {
     const ledger = await db
       .prepare('select count(*) as n from schema_migrations')
       .first<{ n: number }>();
-    expect(ledger?.n).toBe(19);
+    expect(ledger?.n).toBe(21);
   });
 });
 
@@ -1195,6 +1198,8 @@ describe('indexes', () => {
       'payment_discrepancies_state_detected_at_idx',
       'payment_discrepancy_events_discrepancy_id_idx',
       'processed_webhooks_provider_event_unique',
+      'site_updates_event_idx',
+      'site_updates_published_idx',
       'social_posts_event_id_idx',
       'social_posts_featured_idx',
       'ticket_types_event_id_idx',

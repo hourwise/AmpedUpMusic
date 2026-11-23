@@ -51,10 +51,12 @@ export function socialLinkColumns(links: SocialLinks): SocialLinkColumns {
   };
 }
 
+type SeedEventRow = Omit<EventRow, 'ticketing_mode' | 'external_ticket_url'>;
+
 export interface ReferenceRows {
   venues: VenueRow[];
   artists: ArtistRow[];
-  events: EventRow[];
+  events: SeedEventRow[];
   eventArtists: EventArtistRow[];
   ticketTypes: TicketTypeRow[];
 }
@@ -350,7 +352,7 @@ export function buildReferenceRows(now: Date): ReferenceRows {
     photography_photographer_url: 'https://anyaparallax.com',
   };
 
-  const events: EventRow[] = [
+  const events: SeedEventRow[] = [
     {
       ...eventBase,
       id: 'evt_glass_hearts_nov',

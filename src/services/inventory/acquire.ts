@@ -29,7 +29,7 @@ export const ACQUIRE_RESERVATION_SQL =
   "status = 'awaiting_payment', reservation_expires_at = ?1, payment_provider = ?2, " +
   'payment_reference = ?3, updated_at = ?4, hosted_checkout_url = ?6 ' +
   "where id = ?5 and status = 'pending' " +
-  "and exists (select 1 from events e where e.id = orders.event_id and e.status = 'published') " +
+  "and exists (select 1 from events e where e.id = orders.event_id and e.status = 'published' and e.ticketing_mode = 'internal') " +
   'and exists (select 1 from order_items oi where oi.order_id = ?5) ' +
   'and not exists ( ' +
   '  select 1 from ( ' +

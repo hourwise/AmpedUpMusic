@@ -65,6 +65,8 @@ const EVENT_COLUMNS = [
   'title',
   'slug',
   'status',
+  'ticketing_mode',
+  'external_ticket_url',
   'strapline',
   'description',
   'venue_id',
@@ -242,7 +244,8 @@ class D1EventRepository implements PublicEventService {
   async listOnSale(): Promise<EventView[]> {
     const views = await this.project(await this.loadPublicEvents(), this.clock());
     return views
-      .filter((event) => !event.isPast && event.ticketTypes.length > 0)
+      .filter((event) => !event.isPast && (event.externalBookingHref ||
+        (event.ticketingMode === 'internal' && event.ticketTypes.length > 0)))
       .sort(bySoonest);
   }
 
@@ -529,8 +532,8 @@ class D1GigMutations implements GigMutationService {
              doors_at, starts_at, ends_at, age_restriction, accessibility_notes,
              link_instagram, link_tiktok, link_facebook, link_youtube,
              photography_credit, photography_gallery_url, internal_notes,
-             published_at, created_at, updated_at
-           ) values (?1, ?2, ?3, 'draft', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, null, ?19, ?19)`,
+             published_at, created_at, updated_at, ticketing_mode, external_ticket_url
+           ) values (?1, ?2, ?3, 'draft', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, null, ?19, ?19, ?20, ?21)`,
         )
         .bind(
           id,
@@ -552,6 +555,8 @@ class D1GigMutations implements GigMutationService {
           input.photographyGalleryUrl ?? null,
           input.internalNotes ?? null,
           at,
+          input.ticketingMode ?? 'internal',
+          input.ticketingMode === 'external' ? input.externalTicketUrl ?? null : null,
         ),
     ];
 
@@ -615,20 +620,27 @@ class D1GigMutations implements GigMutationService {
     const slug = row.status === 'draft' ? await this.uniqueSlug(slugify(input.title), id) : row.slug;
     const at = this.stamp();
 
-    const committed = await this.committedByType(id);
-    const existing = await this.db
-      .prepare(SELECT_EVENT_TICKET_TYPES_SQL)
-      .bind(id)
-      .all<{ id: string; visibility: string; capacity: number }>();
+    const ticketingMode = input.ticketingMode ?? row.ticketing_mode;
+    const externalTicketUrl = ticketingMode === 'external'
+      ? input.externalTicketUrl ?? row.external_ticket_url
+      : null;
+    const managesInventory = ticketingMode === 'internal';
+    const committed = managesInventory ? await this.committedByType(id) : new Map<string, number>();
+    const existingTypes = managesInventory
+      ? (await this.db.prepare(SELECT_EVENT_TICKET_TYPES_SQL).bind(id)
+          .all<{ id: string; visibility: string; capacity: number }>()).results
+      : [];
+    const ticketTypes = managesInventory ? input.ticketTypes : [];
+    const guestList = managesInventory ? input.guestList : 0;
     // The edit form manages public ticket types only. Hidden/guest-list types
     // are configured through the separate guestList field and are never
     // deleted here, so a public edit can never drop a guest allocation.
-    const existingPublic = existing.results.filter((entry) => entry.visibility === 'public');
-    const existingHidden = existing.results.filter((entry) => entry.visibility === 'hidden');
+    const existingPublic = existingTypes.filter((entry) => entry.visibility === 'public');
+    const existingHidden = existingTypes.filter((entry) => entry.visibility === 'hidden');
     const existingIds = new Set(existingPublic.map((entry) => entry.id));
-    const submittedIds = new Set(input.ticketTypes.map((ticket) => ticket.id).filter(Boolean));
+    const submittedIds = new Set(ticketTypes.map((ticket) => ticket.id).filter(Boolean));
 
-    for (const ticket of input.ticketTypes) {
+    for (const ticket of ticketTypes) {
       if (ticket.id && !existingIds.has(ticket.id)) {
         throw new ConflictError('That ticket type does not belong to this gig.');
       }
@@ -647,7 +659,7 @@ class D1GigMutations implements GigMutationService {
 
     const guestType = existingHidden[0];
     const guestCommitted = guestType ? (committed.get(guestType.id) ?? 0) : 0;
-    if (input.guestList < guestCommitted) {
+    if (guestList < guestCommitted) {
       throw new ConflictError(
         `Guest list: you cannot set the allocation below the ${guestCommitted} already issued.`,
       );
@@ -661,7 +673,8 @@ class D1GigMutations implements GigMutationService {
              doors_at = ?6, starts_at = ?7, ends_at = ?8, age_restriction = ?9,
              accessibility_notes = ?10, link_instagram = ?11, link_tiktok = ?12,
              link_facebook = ?13, link_youtube = ?14, photography_credit = ?15,
-             photography_gallery_url = ?16, internal_notes = ?17, updated_at = ?18
+             photography_gallery_url = ?16, internal_notes = ?17, updated_at = ?18,
+             ticketing_mode = ?20, external_ticket_url = ?21
            where id = ?19`,
         )
         .bind(
@@ -684,6 +697,8 @@ class D1GigMutations implements GigMutationService {
           input.internalNotes ?? null,
           at,
           id,
+          ticketingMode,
+          externalTicketUrl,
         ),
       this.db.prepare('delete from event_artists where event_id = ?1').bind(id),
     ];
@@ -703,7 +718,7 @@ class D1GigMutations implements GigMutationService {
       statements.push(this.db.prepare('delete from ticket_types where id = ?1').bind(existingId));
     }
 
-    for (const [position, ticket] of input.ticketTypes.entries()) {
+    for (const [position, ticket] of ticketTypes.entries()) {
       if (ticket.id) {
         statements.push(
           this.db
@@ -734,16 +749,16 @@ class D1GigMutations implements GigMutationService {
     }
 
     if (guestType) {
-      if (input.guestList === 0 && guestCommitted === 0) {
+      if (guestList === 0 && guestCommitted === 0) {
         statements.push(this.db.prepare('delete from ticket_types where id = ?1').bind(guestType.id));
       } else {
         statements.push(
           this.db
             .prepare('update ticket_types set capacity = ?1 where id = ?2 and event_id = ?3')
-            .bind(input.guestList, guestType.id, id),
+            .bind(guestList, guestType.id, id),
         );
       }
-    } else if (input.guestList > 0) {
+    } else if (guestList > 0) {
       statements.push(
         this.insertTicketType(
           this.deps.newId('tt'),
@@ -752,10 +767,10 @@ class D1GigMutations implements GigMutationService {
             name: 'Guest list',
             description: 'Comps and guest list places. Never shown on the website.',
             priceInPence: 0,
-            capacity: input.guestList,
+            capacity: guestList,
             visibility: 'hidden',
           },
-          input.ticketTypes.length,
+          ticketTypes.length,
         ),
       );
     }
@@ -954,10 +969,10 @@ class D1GigMutations implements GigMutationService {
              link_spotify, link_bandcamp, link_soundcloud, link_website,
              photography_credit, photography_gallery_url, photography_photographer_url,
              internal_notes, status_message, rescheduled_to_event_id, published_at,
-             created_at, updated_at
+             created_at, updated_at, ticketing_mode
            ) values (?1, ?2, ?3, 'draft', ?4, ?5, ?6, ?7, ?8, null, ?9, ?10,
              ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24,
-             null, null, null, ?25, ?25)`,
+             null, null, null, ?25, ?25, ?26)`,
         )
         .bind(
           id,
@@ -985,6 +1000,7 @@ class D1GigMutations implements GigMutationService {
           source.photography_photographer_url,
           source.internal_notes,
           at,
+          source.ticketing_mode === 'internal' ? 'internal' : 'disabled',
         ),
     ];
 

@@ -35,11 +35,12 @@ import type { EventView } from '@/types/view.ts';
 interface Props {
   /** Absent when creating. */
   event?: EventView;
+  guestListCapacity?: number;
   venues: Venue[];
   artists: Artist[];
 }
 
-const { event, venues, artists } = Astro.props;
+const { event, venues, artists, guestListCapacity = 10 } = Astro.props;
 const isEdit = Boolean(event);
 
 /** `datetime-local` wants a local wall-clock string, not a UTC instant. */
@@ -62,8 +63,15 @@ function localInput(iso: string | undefined): string {
 const STEPS = [
   { id: 'gig', label: 'Gig', hint: 'Title, date, venue' },
   { id: 'lineup', label: 'Line-up', hint: 'Who is playing' },
-  { id: 'tickets', label: 'Tickets', hint: 'Prices and how many' },
+  { id: 'tickets', label: 'Tickets', hint: 'Where to book' },
   { id: 'artwork', label: 'Artwork', hint: 'Poster and socials' },
+];
+
+const ticketingMode = event?.ticketingMode ?? 'internal';
+const TICKETING_OPTIONS = [
+  { value: 'internal', label: 'Amped Up checkout (SumUp)' },
+  { value: 'external', label: 'External ticket seller' },
+  { value: 'disabled', label: 'Promotion only (hide ticket buying)' },
 ];
 
 const AGE_OPTIONS = [
@@ -373,109 +381,125 @@ const ticketRows = event?.ticketTypes.length
     hidden
   >
     <h2 class="panel-title display display-sm">Tickets</h2>
-    <p class="panel-intro">
-      Add one row for each kind of ticket. Leave the sale dates empty and they go on sale as soon as
-      you publish.
-    </p>
-
-    <div class="ticket-rows" data-ticket-rows>
-      {
-        ticketRows.map((ticket, index) => (
-          <fieldset class="ticket-row surface-inset" data-ticket-row>
-            <legend class="ticket-legend">Ticket type {index + 1}</legend>
-
-            <input type="hidden" name={`ticket-${index}-id`} value={event ? ticket.id : ''} />
-
-            <div class="ticket-grid">
-              <Field
-                name={`ticket-${index}-name`}
-                label="Name"
-                required
-                value={ticket.name}
-                hint="Early Bird, General Admission, Seated balcony..."
-              />
-              <Field
-                name={`ticket-${index}-price`}
-                label="Price"
-                type="text"
-                inputmode="decimal"
-                required
-                prefix="GBP"
-                value={(ticket.priceInPence / 100).toFixed(2)}
-                hint="No booking fee is added. This is what the customer pays."
-              />
-              <Field
-                name={`ticket-${index}-capacity`}
-                label="How many"
-                type="number"
-                min={0}
-                required
-                value={ticket.inventory.capacity}
-                hint={
-                  ticket.inventory.sold > 0
-                    ? `${ticket.inventory.sold} already sold - you can raise this but not below what has sold.`
-                    : 'Your allocation for this ticket type.'
-                }
-              />
-              <Field
-                name={`ticket-${index}-max`}
-                label="Max per order"
-                type="number"
-                min={1}
-                value={ticket.maxPerOrder}
-              />
-              <Field
-                name={`ticket-${index}-opens`}
-                label="Goes on sale"
-                type="datetime-local"
-                value={localInput(ticket.salesOpenAt)}
-              />
-              <Field
-                name={`ticket-${index}-closes`}
-                label="Sales close"
-                type="datetime-local"
-                value={localInput(ticket.salesCloseAt)}
-                hint="Usually the day before, so you can sell the rest on the door."
-              />
-            </div>
-
-            <Field
-              name={`ticket-${index}-description`}
-              label="Description"
-              value={ticket.description}
-              hint="One short line shown under the ticket name."
-            />
-
-            {ticket.inventory.sold > 0 && (
-              <p class="ticket-sold-note">
-                {ticket.inventory.sold} sold, {ticket.inventory.available} left
-                {ticket.inventory.reserved > 0 && `, ${ticket.inventory.reserved} being paid for now`}.
-                Worth {formatPence(ticket.inventory.sold * ticket.priceInPence)}.
-              </p>
-            )}
-
-            <div class="ticket-row-actions">
-              <Button variant="danger" size="sm" inert={ticket.inventory.sold > 0}>
-                {ticket.inventory.sold > 0 ? 'Cannot remove - tickets sold' : 'Remove this type'}
-              </Button>
-            </div>
-          </fieldset>
-        ))
-      }
+    <Field as="select" name="ticketingMode" label="How to book" options={TICKETING_OPTIONS} value={ticketingMode} />
+    <div data-external-ticketing hidden={ticketingMode !== 'external'}>
+      <Field
+        name="externalTicketUrl"
+        label="External booking link"
+        type="url"
+        value={event?.externalTicketUrl}
+        hint="Paste the full HTTPS booking page for this gig. The seller handles payment, tickets and receipts."
+      />
     </div>
-
-    <Button variant="outline" size="md" data-add-ticket>
-      <AdminIcon name="plus" size={16} />
-      Add another ticket type
-    </Button>
-
-    <div class="guest-note surface-inset">
-      <h3 class="add-artist-title">Guest list</h3>
-      <p>
-        Guest list places are a hidden ticket type with a price of zero. They do not appear on the
-        website and they do not count towards what is on sale, but they do appear in Door Mode.
+    <p class="panel-intro" data-disabled-ticketing hidden={ticketingMode !== 'disabled'}>
+      The gig stays on the website. Its buying controls and entry on the Tickets page will be hidden.
+    </p>
+    {isEdit && <p class="panel-intro">Changing how new customers book keeps existing Amped Up orders and ticket settings. Payment pages already open may still complete.</p>}
+    <div class="ticket-settings" data-internal-ticketing hidden={ticketingMode !== 'internal'}>
+      <p class="panel-intro">
+        Add one row for each kind of ticket. Leave the sale dates empty and they go on sale as soon as
+        you publish.
       </p>
-      <Field name="guestList" label="Guest list places" type="number" min={0} value={10} />
+
+      <div class="ticket-rows" data-ticket-rows>
+        {
+          ticketRows.map((ticket, index) => (
+            <fieldset class="ticket-row surface-inset" data-ticket-row>
+              <legend class="ticket-legend">Ticket type {index + 1}</legend>
+
+              <input type="hidden" name={`ticket-${index}-id`} value={ticket.id === 'new-1' ? '' : ticket.id} />
+
+              <div class="ticket-grid">
+                <Field
+                  name={`ticket-${index}-name`}
+                  label="Name"
+                  required
+                  value={ticket.name}
+                  hint="Early Bird, General Admission, Seated balcony..."
+                />
+                <Field
+                  name={`ticket-${index}-price`}
+                  label="Price"
+                  type="text"
+                  inputmode="decimal"
+                  required
+                  prefix="GBP"
+                  value={(ticket.priceInPence / 100).toFixed(2)}
+                  hint="No booking fee is added. This is what the customer pays."
+                />
+                <Field
+                  name={`ticket-${index}-capacity`}
+                  label="How many"
+                  type="number"
+                  min={0}
+                  required
+                  value={ticket.inventory.capacity}
+                  hint={
+                    ticket.inventory.sold > 0
+                      ? `${ticket.inventory.sold} already sold - you can raise this but not below what has sold.`
+                      : 'Your allocation for this ticket type.'
+                  }
+                />
+                <Field
+                  name={`ticket-${index}-max`}
+                  label="Max per order"
+                  type="number"
+                  min={1}
+                  value={ticket.maxPerOrder}
+                />
+                <Field
+                  name={`ticket-${index}-opens`}
+                  label="Goes on sale"
+                  type="datetime-local"
+                  value={localInput(ticket.salesOpenAt)}
+                />
+                <Field
+                  name={`ticket-${index}-closes`}
+                  label="Sales close"
+                  type="datetime-local"
+                  value={localInput(ticket.salesCloseAt)}
+                  hint="Usually the day before, so you can sell the rest on the door."
+                />
+              </div>
+
+              <Field
+                name={`ticket-${index}-description`}
+                label="Description"
+                value={ticket.description}
+                hint="One short line shown under the ticket name."
+              />
+
+              {ticket.inventory.sold > 0 && (
+                <p class="ticket-sold-note">
+                  {ticket.inventory.sold} sold, {ticket.inventory.available} left
+                  {ticket.inventory.reserved > 0 && `, ${ticket.inventory.reserved} being paid for now`}.
+                  Worth {formatPence(ticket.inventory.sold * ticket.priceInPence)}.
+                </p>
+              )}
+
+              <div class="ticket-row-actions">
+                <Button variant="danger" size="sm" inert={ticket.inventory.sold > 0}>
+                  {ticket.inventory.sold > 0 ? 'Cannot remove - tickets sold' : 'Remove this type'}
+                </Button>
+              </div>
+            </fieldset>
+          ))
+        }
+      </div>
+
+      <Button variant="outline" size="md" data-add-ticket>
+        <AdminIcon name="plus" size={16} />
+        Add another ticket type
+      </Button>
+
+      <div class="guest-note surface-inset">
+        <h3 class="add-artist-title">Guest list</h3>
+        <p>
+          Guest list places are a hidden ticket type with a price of zero. They do not appear on the
+          website and they do not count towards what is on sale, but they do appear in Door Mode.
+        </p>
+        <Field name="guestList" label="Guest list places" type="number" min={0} value={guestListCapacity} />
+      </div>
     </div>
 
     <div class="panel-foot">
@@ -634,12 +658,7 @@ const ticketRows = event?.ticketTypes.length
   body={
     event?.status === 'published'
       ? 'The gig page will update straight away.'
-      : 'The gig will appear on the website immediately and tickets will go on sale according to the dates you set.'
-  }
-  consequence={
-    event?.status === 'published'
-      ? undefined
-      : 'Anyone with the link will be able to buy a ticket from the moment you publish.'
+      : 'The gig will appear on the website with the booking method you selected.'
   }
   confirmLabel={event?.status === 'published' ? 'Save changes' : 'Publish now'}
   cancelLabel="Not yet"
@@ -721,6 +740,14 @@ const ticketRows = event?.ticketTypes.length
   const eventId = form?.dataset.eventId ?? '';
   const eventStatus = form?.dataset.eventStatus ?? 'draft';
 
+  const bookingMode = form?.querySelector('[name="ticketingMode"]') as HTMLSelectElement | null | undefined;
+  bookingMode?.addEventListener('change', () => {
+    for (const mode of ['internal', 'external', 'disabled']) {
+      const panel = form?.querySelector<HTMLElement>(`[data-${mode}-ticketing]`);
+      if (panel) panel.hidden = bookingMode.value !== mode;
+    }
+  });
+
   function say(message: string, tone: 'ok' | 'error') {
     if (!feedback) return;
     feedback.textContent = message;
@@ -778,6 +805,8 @@ const ticketRows = event?.ticketTypes.length
       photographyGalleryUrl: value('photographyGallery'),
       lineup: value('lineup'),
       guestList: value('guestList'),
+      ticketingMode: value('ticketingMode'),
+      externalTicketUrl: value('externalTicketUrl'),
       ticketTypes: collectTickets(),
     };
   }
@@ -1253,6 +1282,8 @@ const ticketRows = event?.ticketTypes.length
   }
 
   /* --- Tickets ------------------------------------------------------------- */
+
+  .ticket-settings:not([hidden]) { display: grid; gap: var(--s-4); }
 
   .ticket-rows {
     display: grid;

@@ -21,7 +21,7 @@ import { applyPublicCache } from '../gigs/_rendering.ts';
 
 const { slug } = Astro.params;
 const services = getServices();
-applyPublicCache(Astro.response, 'live');
+applyPublicCache(Astro.response, 'booking');
 const artist = slug ? await services.artists.getBySlug(slug) : null;
 
 if (!artist) {

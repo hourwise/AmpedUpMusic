@@ -99,7 +99,7 @@ const canDelete = event?.status === 'draft' && !hasOrders;
         <StatCard label="Guest list" value={summary.guestList} detail="Comps and guests" />
       </section>
 
-      <PromotionForm event={event} venues={venues} artists={artists} />
+      <PromotionForm event={event} venues={venues} artists={artists} guestListCapacity={summary.guestListCapacity} />
 
       <section
         class="danger"

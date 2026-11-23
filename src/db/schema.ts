@@ -75,6 +75,8 @@ export interface EventRow {
   title: string;
   slug: string;
   status: 'draft' | 'published' | 'postponed' | 'cancelled' | 'completed' | 'archived';
+  ticketing_mode: 'internal' | 'external' | 'disabled';
+  external_ticket_url: string | null;
   strapline: string | null;
   description: string;
   venue_id: string;
@@ -332,5 +334,6 @@ export const V1_TABLES: readonly string[] = [
   // AMPED-08C1 - durable ticket-email outbox.
   'email_deliveries',
   'manual_refunds',
+  'site_updates',
   'schema_migrations',
 ];

@@ -1,0 +1,38 @@
+---
+import SiteLayout from '@/layouts/SiteLayout.astro';
+import PageHeader from '@/components/site/PageHeader.astro';
+import NotFound from '@/components/site/NotFound.astro';
+import Button from '@/components/ui/Button.astro';
+import { getSiteUpdates } from '@/services/index.ts';
+import { UPDATE_LABELS } from '@/services/d1/updates.ts';
+import { formatFullDate } from '@/lib/dates.ts';
+import { paragraphs, truncate } from '@/lib/text.ts';
+
+const post = await getSiteUpdates().getPublished(Astro.params.slug ?? '');
+Astro.response.headers.set('Cache-Control', 'no-cache');
+if (!post) Astro.response.status = 404;
+const intro = post?.publishedAt ? formatFullDate(post.publishedAt) : undefined;
+---
+
+{post ? (
+  <SiteLayout title={post.title} description={truncate(post.body || post.title, 155)} type="article" image={post.imageUrl} imageAlt={post.imageAlt}>
+    <PageHeader eyebrow={UPDATE_LABELS[post.kind]} title={post.title} intro={intro}
+      trail={[{ label: 'Home', href: '/' }, { label: 'Updates', href: '/news' }]} />
+    <article class="container post prose">
+      {post.imageUrl && <img src={post.imageUrl} alt={post.imageAlt ?? ''} referrerpolicy="no-referrer" />}
+      {paragraphs(post.body).map((paragraph) => <p>{paragraph}</p>)}
+      {post.linkUrl && <Button href={post.linkUrl} rel="noopener" variant="outline">{post.kind === 'social' ? 'View the original post' : 'Open related link'}</Button>}
+    </article>
+  </SiteLayout>
+) : (
+  <SiteLayout title="Update unavailable" description="Browse the latest Amped Up updates." noindex>
+    <NotFound title="Update unavailable" body="Browse the Updates page for the latest posts." />
+  </SiteLayout>
+)}
+
+<style>
+  .post { display: grid; gap: var(--s-4); padding-bottom: var(--s-9); overflow-wrap: anywhere; }
+  .post img { width: 100%; max-height: 36rem; object-fit: contain; border-radius: var(--r-lg); }
+  .post p { white-space: pre-line; }
+  .post :global(.btn) { justify-self: start; }
+</style>

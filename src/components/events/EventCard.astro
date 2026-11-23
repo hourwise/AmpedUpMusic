@@ -99,7 +99,7 @@ const isDisrupted = event.status === 'cancelled' || event.status === 'postponed'
           </span>
         ) : (
           <>
-            <AvailabilityBadge state={event.availability} />
+            {event.ticketingMode === 'internal' && <AvailabilityBadge state={event.availability} />}
             {event.priceFromLabel && !isDisrupted && (
               <span class="card-price">
                 <span class="card-price-from">from</span> {event.priceFromLabel}
@@ -113,16 +113,19 @@ const isDisrupted = event.status === 'cancelled' || event.status === 'postponed'
         !hideCta && !event.isPast && (
           <div class="card-cta">
             <Button
-              href={event.href}
-              variant={event.onSale ? 'volt' : 'outline'}
+              href={event.externalBookingHref ?? event.href}
+              rel={event.externalBookingHref ? 'noopener' : undefined}
+              variant={event.onSale || event.externalBookingHref ? 'volt' : 'outline'}
               size="sm"
               aria-label={
-                event.onSale
+                event.externalBookingHref
+                  ? `Buy external tickets for ${event.title} on ${event.dateLabel}`
+                  : event.onSale
                   ? `Buy tickets for ${event.title} on ${event.dateLabel}`
                   : `See details for ${event.title} on ${event.dateLabel}`
               }
             >
-              {event.onSale ? 'Tickets' : 'Details'}
+              {event.externalBookingHref ? 'External tickets' : event.onSale ? 'Tickets' : 'Details'}
             </Button>
           </div>
         )

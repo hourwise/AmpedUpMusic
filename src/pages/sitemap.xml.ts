@@ -13,18 +13,20 @@
 
 import type { APIRoute } from 'astro';
 import { buildSitemapXml } from '@/lib/seo.ts';
-import { getServices } from '@/services/index.ts';
+import { getServices, getSiteUpdates } from '@/services/index.ts';
 
 export const GET: APIRoute = async () => {
   const services = getServices();
-  const [events, artists] = await Promise.all([
+  const [events, artists, updateSlugs] = await Promise.all([
     services.events.listPublicSlugs(),
     services.artists.list(),
+    getSiteUpdates().listPublishedSlugs(),
   ]);
 
   const xml = buildSitemapXml({
     events,
     artistSlugs: artists.map((artist) => artist.slug),
+    updateSlugs,
   });
 
   return new Response(xml, {

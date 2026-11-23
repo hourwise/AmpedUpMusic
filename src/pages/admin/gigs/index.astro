@@ -71,13 +71,15 @@ const past = gigs.filter((g) => g.isPast);
                     <StatusBadge kind="event" status={gig.status} />
                   </td>
                   <td class="num">
-                    {summary ? `${summary.sold}/${summary.capacity}` : '-'}
-                    {summary && summary.capacity > 0 && (
+                    {summary && (gig.ticketingMode === 'internal' || summary.sold > 0) ? `${summary.sold}/${summary.capacity}` : '–'}
+                    {summary && summary.capacity > 0 && (gig.ticketingMode === 'internal' || summary.sold > 0) && (
                       <span class="dim block">{summary.percentSold}%</span>
                     )}
                   </td>
                   <td>
-                    <AvailabilityBadge state={gig.availability} size="sm" />
+                    {gig.ticketingMode === 'external' ? 'External seller'
+                      : gig.ticketingMode === 'disabled' ? 'Promotion only'
+                      : <AvailabilityBadge state={gig.availability} size="sm" />}
                   </td>
                   <td class="num">{summary?.grossLabel ?? '-'}</td>
                   <td>

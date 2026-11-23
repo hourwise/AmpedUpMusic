@@ -99,6 +99,7 @@ interface CheckoutAttemptRow {
   hosted_checkout_url: string | null;
   checkout_request_hash: string;
   event_status: string;
+  ticketing_mode: string;
   payment_attempt_declined: number;
 }
 
@@ -258,7 +259,7 @@ type IdFactory = (prefix: string) => string;
 const defaultId: IdFactory = (prefix) => `${prefix}_${crypto.randomUUID()}`;
 
 /** Only a published gig sells tickets; everything else is not on sale. */
-const SELLABLE_EVENT_STATUS_SQL = "status = 'published'";
+const SELLABLE_EVENT_STATUS_SQL = "status = 'published' and ticketing_mode = 'internal'";
 const MAX_REFERENCE_ATTEMPTS = 8;
 const MAX_LINE_QUANTITY = 99;
 
@@ -365,7 +366,7 @@ class D1OrderMutations implements OrderMutationService {
   private async findCheckoutAttempt(keyHash: string): Promise<CheckoutAttemptRow | null> {
     return this.db.prepare(
       'select o.id, o.reference, o.status, o.total_in_pence, o.reservation_expires_at, ' +
-      'o.payment_reference, o.hosted_checkout_url, o.checkout_request_hash, o.payment_attempt_declined, e.status as event_status ' +
+      'o.payment_reference, o.hosted_checkout_url, o.checkout_request_hash, o.payment_attempt_declined, e.status as event_status, e.ticketing_mode ' +
       'from orders o join events e on e.id = o.event_id where o.checkout_attempt_hash = ?1',
     ).bind(keyHash).first<CheckoutAttemptRow>();
   }
@@ -393,7 +394,7 @@ class D1OrderMutations implements OrderMutationService {
 
   private reusableCheckout(order: CheckoutAttemptRow, status: CheckoutStatus): BegunPayment | null {
     if (status.state !== 'pending' || order.status !== 'awaiting_payment' ||
-        order.event_status !== 'published' || !order.hosted_checkout_url ||
+        order.event_status !== 'published' || order.ticketing_mode !== 'internal' || !order.hosted_checkout_url ||
         !order.payment_reference || !order.reservation_expires_at) return null;
     return {
       orderId: order.id,
@@ -887,11 +888,11 @@ class D1OrderMutations implements OrderMutationService {
    */
   private async assertReservable(order: OrderRow): Promise<void> {
     const event = await this.db
-      .prepare('select status from events where id = ?1')
+      .prepare('select status, ticketing_mode from events where id = ?1')
       .bind(order.event_id)
-      .first<{ status: string }>();
+      .first<{ status: string; ticketing_mode: string }>();
     if (!event) throw new NotFoundError('That gig does not exist.');
-    if (event.status !== 'published') {
+    if (event.status !== 'published' || event.ticketing_mode !== 'internal') {
       throw new ConflictError('This gig is not on sale.');
     }
 

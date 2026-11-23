@@ -19,15 +19,15 @@ import { AGE_RESTRICTION_SHORT } from '@/lib/text.ts';
 import { applyPublicCache } from './gigs/_rendering.ts';
 
 const services = getServices();
-applyPublicCache(Astro.response, 'live');
+applyPublicCache(Astro.response, 'booking');
 const events = await services.events.listOnSale();
 
-const onSaleCount = events.filter((e) => e.onSale).length;
+const hasInternalTickets = events.some((event) => event.ticketingMode === 'internal');
 ---
 
 <SiteLayout
   title="Tickets"
-  description="Ticket prices and availability for every upcoming Amped Up Music Promotions gig. No booking fees."
+  description="Find tickets and booking links for upcoming Amped Up gigs."
   jsonLd={[
     breadcrumbJsonLd([
       { label: 'Home', href: '/' },
@@ -40,18 +40,14 @@ const onSaleCount = events.filter((e) => e.onSale).length;
     title="Tickets"
     intro="Find shows on sale and see prices and availability."
     trail={[{ label: 'Home', href: '/' }]}
-  >
-    <p class="tickets-count">
-      {onSaleCount} of {events.length} gigs on sale now
-    </p>
-  </PageHeader>
+  />
 
   <div class="container-wide tickets-page">
     {
       events.length === 0 ? (
         <EmptyState
           title="Nothing on sale at the moment"
-          body="New gigs go on sale most weeks. Join the gig alerts list and you will hear first."
+          body="See upcoming gigs for the latest announcements."
           actionHref="/gigs"
           actionLabel="See the diary"
         />
@@ -74,6 +70,7 @@ const onSaleCount = events.filter((e) => e.onSale).length;
                   {event.venue.name}, {event.venue.city}
                   <span class="trow-age">{AGE_RESTRICTION_SHORT[event.ageRestriction]}</span>
                 </p>
+                {event.externalBookingHref ? <p>Check availability and prices with the seller.</p> : (
                 <ul class="trow-types">
                   {event.ticketTypes.map((ticket) => (
                     <li class:list={['ttype', !ticket.purchasable && 'ttype-out']}>
@@ -83,17 +80,19 @@ const onSaleCount = events.filter((e) => e.onSale).length;
                     </li>
                   ))}
                 </ul>
+                )}
               </div>
 
               <div class="trow-action">
-                <AvailabilityBadge state={event.availability} long />
+                {!event.externalBookingHref && <AvailabilityBadge state={event.availability} long />}
                 <Button
-                  href={event.href}
-                  variant={event.onSale ? 'volt' : 'outline'}
+                  href={event.externalBookingHref ?? event.href}
+                  rel={event.externalBookingHref ? 'noopener' : undefined}
+                  variant={event.onSale || event.externalBookingHref ? 'volt' : 'outline'}
                   size="md"
-                  aria-label={`${event.onSale ? 'Buy tickets for' : 'See'} ${event.title}`}
+                  aria-label={`${event.externalBookingHref ? 'Buy external tickets for' : event.onSale ? 'Buy tickets for' : 'See'} ${event.title}`}
                 >
-                  {event.onSale ? 'Buy' : 'Details'}
+                  {event.externalBookingHref ? 'External tickets' : event.onSale ? 'Buy' : 'Details'}
                 </Button>
               </div>
             </li>
@@ -102,8 +101,8 @@ const onSaleCount = events.filter((e) => e.onSale).length;
       )
     }
 
-    <div class="tickets-terms">
-      <Callout tone="info" label="How tickets work" title="What happens after you buy">
+    {hasInternalTickets && <div class="tickets-terms">
+      <Callout tone="info" label="Amped Up checkout" title="What happens after you book with us">
         <p>
           We send your tickets by email after payment is confirmed. Bring each QR code on your phone or a printout.
           If your email hasn’t arrived, check spam and <a href="/contact#ticket-support">contact the ticket team</a>.
@@ -114,19 +113,11 @@ const onSaleCount = events.filter((e) => e.onSale).length;
           postponements.
         </p>
       </Callout>
-    </div>
+    </div>}
   </div>
 </SiteLayout>
 
 <style>
-  .tickets-count {
-    font-family: var(--font-display);
-    font-size: var(--step--1);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--volt);
-  }
-
   .tickets-page {
     padding-bottom: var(--s-9);
     display: grid;

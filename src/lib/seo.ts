@@ -119,7 +119,7 @@ export function musicEventJsonLd(event: EventView): Record<string, unknown> {
   const url = absoluteUrl(event.href);
 
   // Public ticket types only: EventView already excludes hidden/guest types.
-  const offers = event.ticketTypes.map((ticket) => ({
+  const offers = (event.ticketingMode === 'internal' ? event.ticketTypes : []).map((ticket) => ({
     '@type': 'Offer',
     name: ticket.name,
     price: (ticket.priceInPence / 100).toFixed(2),
@@ -217,6 +217,7 @@ export interface SitemapInput {
   events: ReadonlyArray<{ slug: string; isPast: boolean }>;
   /** Public artist slugs. */
   artistSlugs: ReadonlyArray<string>;
+  updateSlugs?: ReadonlyArray<string>;
 }
 
 /**
@@ -231,6 +232,7 @@ export function sitemapPaths(input: SitemapInput): string[] {
     // One URL per event: the lifecycle decides which, never both.
     ...input.events.map((event) => (event.isPast ? `/past-gigs/${event.slug}` : `/gigs/${event.slug}`)),
     ...input.artistSlugs.map((slug) => `/artists/${slug}`),
+    ...(input.updateSlugs ?? []).map((slug) => `/news/${slug}`),
   ];
   return [...new Set(paths)];
 }

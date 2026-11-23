@@ -27,7 +27,7 @@ import { applyPublicCache } from './gigs/_rendering.ts';
 const services = getServices();
 // The hero is the next unfinished event; a short shared-cache TTL keeps that
 // genuinely live without hammering D1 (see _rendering.ts).
-applyPublicCache(Astro.response, 'listing');
+applyPublicCache(Astro.response, 'booking');
 
 const [next, upcoming, past, social, galleryPreview] = await Promise.all([
   services.events.nextEvent(),

@@ -16,7 +16,9 @@
  */
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import EventHero from '@/components/events/EventHero.astro';
+import RelatedUpdates from '@/components/updates/RelatedUpdates.astro';
 import TicketPanel from '@/components/events/TicketPanel.astro';
+import Button from '@/components/ui/Button.astro';
 import Lineup from '@/components/events/Lineup.astro';
 import VenuePanel from '@/components/events/VenuePanel.astro';
 import ShareRow from '@/components/events/ShareRow.astro';
@@ -34,7 +36,7 @@ import { applyPublicCache, canonicalEventRedirect } from './_rendering.ts';
 
 const { slug } = Astro.params;
 const services = getServices();
-applyPublicCache(Astro.response, 'live');
+applyPublicCache(Astro.response, 'booking');
 const event = slug ? await services.events.getBySlug(slug) : null;
 
 // A finished gig has exactly one canonical URL: /past-gigs/<slug>.
@@ -87,7 +89,7 @@ const description = event
     >
       <EventHero event={event} />
 
-      <div class="event-body container-wide">
+      <div class:list={['event-body container-wide', (event.ticketingMode === 'internal' || event.externalBookingHref) && 'event-with-tickets']}>
         <div class="event-intro">
           {isDisrupted && event.statusMessage && (
             <Callout
@@ -110,11 +112,22 @@ const description = event
           </div>
         </div>
 
-        <aside class="event-tickets" aria-label="Tickets">
-          <TicketPanel event={event} />
-        </aside>
+        {event.ticketingMode === 'internal' && (
+          <aside class="event-tickets" aria-label="Tickets">
+            <TicketPanel event={event} />
+          </aside>
+        )}
+        {event.externalBookingHref && (
+          <aside class="event-tickets" aria-label="Tickets">
+            <Callout tone="info" title="Book with the ticket seller">
+              <p>The seller handles payment, receipts and tickets. For order or refund questions, contact the seller directly.</p>
+              <p><Button href={event.externalBookingHref} variant="volt" rel="noopener">Go to the ticket seller</Button></p>
+            </Callout>
+          </aside>
+        )}
 
         <div class="event-rest">
+          <RelatedUpdates eventId={event.id} />
           <section aria-labelledby="lineup-heading" class="event-block">
             <h2 class="display display-sm" id="lineup-heading">Line-up</h2>
             <Lineup lineup={event.lineup} />
@@ -275,7 +288,7 @@ const description = event
    * without needing an open-ended row span.
    */
   @media (min-width: 64rem) {
-    .event-body {
+    .event-with-tickets {
       grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
       column-gap: var(--s-8);
       align-items: start;

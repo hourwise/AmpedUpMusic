@@ -1,0 +1,45 @@
+---
+import SiteLayout from '@/layouts/SiteLayout.astro';
+import PageHeader from '@/components/site/PageHeader.astro';
+import EmptyState from '@/components/ui/EmptyState.astro';
+import { getSiteUpdates } from '@/services/index.ts';
+import { UPDATE_LABELS } from '@/services/d1/updates.ts';
+import { formatFullDate } from '@/lib/dates.ts';
+import { truncate } from '@/lib/text.ts';
+
+const posts = await getSiteUpdates().listPublished();
+Astro.response.headers.set('Cache-Control', 'no-cache');
+---
+
+<SiteLayout title="Updates" description="Blog posts, gig recaps and social updates from Amped Up Music Promotions.">
+  <PageHeader title="Updates" intro="News from Amped Up, stories from the gigs and things we’ve shared." />
+  <div class="updates-body container-wide">
+    {posts.length === 0 ? (
+      <EmptyState title="No updates yet" body="See what’s coming up in the gig diary." actionHref="/gigs" actionLabel="Upcoming gigs" />
+    ) : (
+      <ul class="updates-grid">
+        {posts.map((post) => (
+          <li class="update-card surface">
+            {post.imageUrl && <img src={post.imageUrl} alt={post.imageAlt ?? ''} loading="lazy" referrerpolicy="no-referrer" />}
+            <div class="update-card-body">
+              <p class="eyebrow eyebrow-accent">{UPDATE_LABELS[post.kind]}{post.publishedAt && <> · <time datetime={post.publishedAt}>{formatFullDate(post.publishedAt)}</time></>}</p>
+              <h2 class="display display-sm"><a href={`/news/${post.slug}`}>{post.title}</a></h2>
+              {post.body && <p class="update-summary">{truncate(post.body.replace(/\s+/g, ' '), 180)}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</SiteLayout>
+
+<style>
+  .updates-body { padding-bottom: var(--s-9); }
+  .updates-grid { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+  .update-card { overflow: hidden; min-width: 0; }
+  .update-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .update-card-body { display: grid; gap: var(--s-3); padding: var(--s-5); overflow-wrap: anywhere; }
+  .update-card-body a { color: var(--text); }
+  .update-card-body a:hover { color: var(--volt); }
+  .update-summary { color: var(--text-muted); }
+</style>

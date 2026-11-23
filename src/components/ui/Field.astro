@@ -25,6 +25,7 @@ interface Props {
   rows?: number;
   min?: string | number;
   max?: string | number;
+  maxlength?: number;
   step?: string | number;
   /** For `as="select"`. */
   options?: ReadonlyArray<{ value: string; label: string }>;
@@ -52,6 +53,7 @@ const {
   rows = 4,
   min,
   max,
+  maxlength,
   step,
   options = [],
   prefix,
@@ -91,6 +93,7 @@ const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
           id={id}
           name={name}
           rows={rows}
+          maxlength={maxlength}
           placeholder={placeholder}
           required={required}
           disabled={disabled}
@@ -128,6 +131,7 @@ const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
           inputmode={inputmode}
           min={min}
           max={max}
+          maxlength={maxlength}
           step={step}
           aria-describedby={describedBy}
           aria-invalid={error ? 'true' : undefined}

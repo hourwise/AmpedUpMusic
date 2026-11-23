@@ -19,6 +19,7 @@ import type {
   Enquiry,
   Event,
   EventStatus,
+  TicketingMode,
   IsoDateTime,
   MailingListSubscriber,
   MediaAsset,
@@ -71,6 +72,10 @@ export interface EventView {
   title: string;
   slug: string;
   status: EventStatus;
+  ticketingMode: TicketingMode;
+  externalTicketUrl?: string;
+  /** Booking link only while this gig is publicly bookable via its seller. */
+  externalBookingHref?: string;
   strapline?: string;
   description: string;
   doorsAt: IsoDateTime;
@@ -126,6 +131,7 @@ export interface EventSalesSummary {
   available: number;
   /** Guest list tickets, counted separately from paid admissions. */
   guestList: number;
+  guestListCapacity: number;
   grossInPence: Pence;
   grossLabel: string;
   /** 0-100, rounded. */

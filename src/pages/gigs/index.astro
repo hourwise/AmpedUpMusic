@@ -10,7 +10,7 @@ import { plural } from '@/lib/text.ts';
 import { applyPublicCache } from './_rendering.ts';
 
 const services = getServices();
-applyPublicCache(Astro.response, 'listing');
+applyPublicCache(Astro.response, 'booking');
 const events = await services.events.listUpcoming();
 
 const venues = [...new Set(events.map((e) => e.venue.city))].sort();
@@ -24,7 +24,7 @@ const venues = [...new Set(events.map((e) => e.venue.city))].sort();
   <PageHeader
     eyebrow="What is on"
     title="Upcoming gigs"
-    intro="Everything currently announced, soonest first. Tickets are sold here with no booking fee."
+    intro="Everything currently announced, soonest first. Check each gig for booking details."
   >
     <p class="gigs-count">
       {events.length} {plural(events.length, 'gig')}

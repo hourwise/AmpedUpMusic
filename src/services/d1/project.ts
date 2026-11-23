@@ -1,3 +1,4 @@
+import { parseHttpsUrl } from '@/lib/https-url.ts';
 /**
  * D1 row projection - the D1 counterpart of src/services/mock/project.ts.
  *
@@ -155,6 +156,8 @@ export function toEvent(row: EventRow, lineup: readonly EventArtistRow[]): Event
     title: row.title,
     slug: row.slug,
     status: row.status,
+    ticketingMode: row.ticketing_mode,
+    externalTicketUrl: row.external_ticket_url ? parseHttpsUrl(row.external_ticket_url) : undefined,
     ...(row.strapline !== null ? { strapline: row.strapline } : {}),
     description: row.description,
     venueId: row.venue_id,
@@ -254,7 +257,8 @@ export function projectEvent(event: Event, data: ProjectionData, now: Date): Eve
   }
 
   const isPast = hasFinished(event.startsAt, event.endsAt, now);
-  const sellable = event.status === 'published' && !isPast;
+  const publiclyOpen = event.status === 'published' && !isPast;
+  const sellable = publiclyOpen && event.ticketingMode === 'internal';
 
   const publicTypes = (data.ticketTypes.get(event.id) ?? [])
     .slice()
@@ -271,7 +275,7 @@ export function projectEvent(event: Event, data: ProjectionData, now: Date): Eve
 
   const purchasable = ticketTypes.filter((t) => t.purchasable);
   const priceFromInPence =
-    purchasable.length > 0
+    event.ticketingMode !== 'internal' ? undefined : purchasable.length > 0
       ? Math.min(...purchasable.map((t) => t.priceInPence))
       : ticketTypes.length > 0
         ? Math.min(...ticketTypes.map((t) => t.priceInPence))
@@ -305,6 +309,9 @@ export function projectEvent(event: Event, data: ProjectionData, now: Date): Eve
     title: event.title,
     slug: event.slug,
     status: event.status,
+    ticketingMode: event.ticketingMode,
+    externalTicketUrl: event.externalTicketUrl,
+    externalBookingHref: publiclyOpen && event.ticketingMode === 'external' ? event.externalTicketUrl : undefined,
     strapline: event.strapline,
     description: event.description,
     doorsAt: event.doorsAt,

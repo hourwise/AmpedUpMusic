@@ -32,8 +32,11 @@ const relative = event.isPast ? null : relativeDayLabel(event.startsAt);
 const isDisrupted = event.status === 'cancelled' || event.status === 'postponed';
 const headline = event.lineup[0];
 const support = event.lineup.slice(1);
-const primaryHref = ctaHref ?? (variant === 'home' ? event.href : '#tickets');
-const ctaLabel = event.onSale ? 'Buy tickets' : variant === 'home' ? 'See the gig' : 'Ticket info';
+const primaryHref = event.externalBookingHref ?? ctaHref ?? (variant === 'home' ? event.href : '#tickets');
+const ticketInfo = event.ticketingMode === 'internal' && !event.isPast;
+const ctaLabel = event.externalBookingHref
+  ? 'Buy tickets externally'
+  : event.onSale ? 'Buy tickets' : variant === 'home' ? 'See the gig' : 'Ticket info';
 ---
 
 <section class:list={['hero', `hero-${variant}`]} aria-labelledby="hero-title">
@@ -93,22 +96,29 @@ const ctaLabel = event.onSale ? 'Buy tickets' : variant === 'home' ? 'See the gi
             </Badge>
           ) : (
             <>
-              <Button
-                href={primaryHref}
-                variant={event.onSale ? 'volt' : 'outline'}
-                size="xl"
-                inert={!event.onSale && variant !== 'home'}
-              >
-                {ctaLabel}
-              </Button>
-              <div class="hero-price-line">
-                {event.priceFromLabel && (
-                  <span class="hero-price">
-                    <span class="hero-price-from">from</span> {event.priceFromLabel}
-                  </span>
-                )}
-                <AvailabilityBadge state={event.availability} long />
-              </div>
+              {(variant === 'home' || ticketInfo || event.externalBookingHref) && (
+                <Button
+                  href={primaryHref}
+                  variant={event.onSale || event.externalBookingHref ? 'volt' : 'outline'}
+                  size="xl"
+                  rel={event.externalBookingHref ? 'noopener' : undefined}
+                >
+                  {ctaLabel}
+                </Button>
+              )}
+              {variant === 'home' && event.externalBookingHref && (
+                <Button href={event.href} variant="outline" size="md">Gig details</Button>
+              )}
+              {ticketInfo && (
+                <div class="hero-price-line">
+                  {event.priceFromLabel && (
+                    <span class="hero-price">
+                      <span class="hero-price-from">from</span> {event.priceFromLabel}
+                    </span>
+                  )}
+                  <AvailabilityBadge state={event.availability} long />
+                </div>
+              )}
             </>
           )
         }

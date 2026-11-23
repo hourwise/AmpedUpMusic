@@ -21,7 +21,7 @@ const { event } = Astro.props;
 ---
 
 {
-  event.onSale && (
+  (event.onSale || event.externalBookingHref) && (
     <div class="buybar" data-buybar hidden>
       <div class="buybar-inner">
         <div class="buybar-text">
@@ -31,7 +31,7 @@ const { event } = Astro.props;
             {event.priceFromLabel && <> &middot; from {event.priceFromLabel}</>}
           </span>
         </div>
-        <a class="buybar-cta" href="#tickets">Tickets</a>
+        <a class="buybar-cta" href={event.externalBookingHref ?? '#tickets'} rel={event.externalBookingHref ? 'noopener' : undefined}>{event.externalBookingHref ? 'External tickets' : 'Tickets'}</a>
       </div>
     </div>
   )

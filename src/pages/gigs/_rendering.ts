@@ -56,12 +56,11 @@ export function canonicalEventRedirect(
  * shared-cache TTL with stale-while-revalidate so a CDN absorbs traffic bursts
  * without letting sold-out or cancelled state go materially stale:
  *
- *  - `listing`  : homepage, /gigs, /past-gigs, /gallery, /artists. Changes only
+ *  - `listing`  : archive, gallery and artist index. Changes only
  *                 when an operator edits data or a boundary passes, so a
  *                 minute of edge cache is safe.
- *  - `live`     : /tickets, both event detail routes, /artists/[slug]. Ticket
- *                 inventory and lifecycle are the point of the page, so the
- *                 TTL is halved.
+ *  - `live`     : short shared-cache TTL if a time-sensitive listing needs it.
+ *  - `booking`  : current booking links and related posts. Revalidate on use.
  *
  * `max-age=0` keeps browsers revalidating rather than serving a stale copy from
  * their own cache; the shared-cache TTL is what does the work.
@@ -69,6 +68,8 @@ export function canonicalEventRedirect(
 export const PUBLIC_CACHE_POLICY = {
   listing: 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
   live: 'public, max-age=0, s-maxage=30, stale-while-revalidate=60',
+  // Revalidate pages that advertise booking links or display related posts.
+  booking: 'public, no-cache, must-revalidate',
 } as const;
 
 export type PublicCacheKind = keyof typeof PUBLIC_CACHE_POLICY;

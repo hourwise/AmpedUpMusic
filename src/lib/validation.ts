@@ -16,8 +16,9 @@
  *    (the spring-forward hour) is rejected rather than quietly shifted.
  */
 
-import type { AgeRestriction, EventStatus, Pence } from '@/types/domain.ts';
+import type { AgeRestriction, EventStatus, Pence, TicketingMode } from '@/types/domain.ts';
 import type { EventView } from '@/types/view.ts';
+import { parseHttpsUrl } from './https-url.ts';
 import { parsePoundsToPence } from './money.ts';
 
 export const EVENT_STATUSES: readonly EventStatus[] = [
@@ -185,6 +186,8 @@ export interface ValidatedGigInput {
   photographyGalleryUrl?: string;
   /** Artist ids in running order, headline first. */
   lineup: string[];
+  ticketingMode?: TicketingMode;
+  externalTicketUrl?: string;
   /** Public ticket types. Hidden/guest-list places are configured separately. */
   ticketTypes: ValidatedTicketType[];
   /**
@@ -270,9 +273,19 @@ function parseGig(payload: unknown): ParseResult {
   }
 
   const lineup = parseLineup(body.lineup, fields);
-  const ticketTypes = parseTicketTypes(body.ticketTypes, fields);
+  const ticketingMode = body.ticketingMode === undefined ? undefined : clean(body.ticketingMode);
+  if (ticketingMode !== undefined && !['internal', 'external', 'disabled'].includes(ticketingMode)) {
+    fields.ticketingMode = 'Choose how tickets are sold for this gig.';
+  }
+  const externalTicketUrl = ticketingMode === 'external' ? parseHttpsUrl(clean(body.externalTicketUrl)) : undefined;
+  if (ticketingMode === 'external' && !externalTicketUrl) {
+    fields.externalTicketUrl = 'Enter the external ticket seller’s full HTTPS booking link.';
+  }
 
-  const guestRaw = asString(body.guestList).trim();
+  const managesInventory = !ticketingMode || ticketingMode === 'internal';
+  const ticketTypes = managesInventory ? parseTicketTypes(body.ticketTypes, fields) : [];
+
+  const guestRaw = managesInventory ? asString(body.guestList).trim() : '';
   let guestList = 0;
   if (guestRaw !== '') {
     const parsedGuest = Number(guestRaw);
@@ -303,6 +316,8 @@ function parseGig(payload: unknown): ParseResult {
       ...(clean(body.photographyCredit) ? { photographyCredit: clean(body.photographyCredit) } : {}),
       ...(photographyGalleryUrl ? { photographyGalleryUrl } : {}),
       lineup,
+      ...(ticketingMode ? { ticketingMode: ticketingMode as TicketingMode } : {}),
+      ...(externalTicketUrl ? { externalTicketUrl } : {}),
       ticketTypes,
       guestList,
     },
@@ -727,10 +742,14 @@ export function assessReadiness(
   const hasAccessInfo = Boolean(event.accessibilityNotes?.trim()) || Boolean(venueAccessibilityInfo?.trim());
   if (!hasAccessInfo) blockers.push('Add access notes, or check the venue has standing information.');
 
-  const publicTypes = event.ticketTypes;
-  if (publicTypes.length === 0) blockers.push('Add at least one public ticket type.');
-  for (const ticket of publicTypes) {
-    if (ticket.inventory.capacity < 1) blockers.push(`${ticket.name} has no allocation.`);
+  if (event.ticketingMode === 'external') {
+    if (!event.externalTicketUrl) blockers.push('Add the external ticket booking link.');
+  } else if (event.ticketingMode === 'internal') {
+    const publicTypes = event.ticketTypes;
+    if (publicTypes.length === 0) blockers.push('Add at least one public ticket type.');
+    for (const ticket of publicTypes) {
+      if (ticket.inventory.capacity < 1) blockers.push(`${ticket.name} has no allocation.`);
+    }
   }
 
   if (!event.posterUrl) warnings.push('No poster uploaded yet - artwork can be added later.');

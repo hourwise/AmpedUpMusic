@@ -9,6 +9,7 @@
  */
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import EventHero from '@/components/events/EventHero.astro';
+import RelatedUpdates from '@/components/updates/RelatedUpdates.astro';
 import Lineup from '@/components/events/Lineup.astro';
 import VenuePanel from '@/components/events/VenuePanel.astro';
 import ShareRow from '@/components/events/ShareRow.astro';
@@ -26,7 +27,7 @@ import { applyPublicCache, canonicalEventRedirect } from '../gigs/_rendering.ts'
 
 const { slug } = Astro.params;
 const services = getServices();
-applyPublicCache(Astro.response, 'live');
+applyPublicCache(Astro.response, 'booking');
 const event = slug ? await services.events.getBySlug(slug) : null;
 
 // An event that has not happened yet belongs on /gigs.
@@ -87,6 +88,8 @@ const description = event
             ))}
           </div>
 
+          <RelatedUpdates eventId={event.id} />
+
           <section aria-labelledby="gallery-heading" class="past-block">
             <h2 class="display display-sm" id="gallery-heading">Photographs</h2>
             {gallery.length > 0 ? (
@@ -100,7 +103,7 @@ const description = event
               <EmptyState
                 variant="quiet"
                 title="No photographs yet"
-                body={`Galleries usually go up within a week of the gig. ${SITE.photographyPartner.name} shoots every Amped Up night.`}
+                body="Photographs will appear here when a gallery is available."
               />
             )}
 

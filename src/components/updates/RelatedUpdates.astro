@@ -1,0 +1,22 @@
+---
+import { getSiteUpdates } from '@/services/index.ts';
+import { UPDATE_LABELS } from '@/services/d1/updates.ts';
+
+interface Props { eventId: string; }
+const posts = await getSiteUpdates().listPublished(Astro.props.eventId);
+---
+{posts.length > 0 && (
+  <section class="related-updates" aria-labelledby="related-updates-heading">
+    <h2 class="display display-sm" id="related-updates-heading">Updates from this gig</h2>
+    <ul>
+      {posts.map((post) => <li><a href={`/news/${post.slug}`}>{post.title}</a><span>{UPDATE_LABELS[post.kind]}</span></li>)}
+    </ul>
+  </section>
+)}
+
+<style>
+  .related-updates ul { display: grid; gap: var(--s-3); margin-top: var(--s-3); }
+  .related-updates li { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); align-items: baseline; }
+  .related-updates a { color: var(--volt); }
+  .related-updates span { color: var(--text-muted); font-size: var(--step--1); }
+</style>

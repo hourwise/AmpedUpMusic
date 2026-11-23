@@ -123,6 +123,8 @@ export type EventStatus =
   | 'completed'
   | 'archived';
 
+export type TicketingMode = 'internal' | 'external' | 'disabled';
+
 export type AgeRestriction = 'all-ages' | '14-plus' | '16-plus' | '18-plus';
 
 export interface PhotographyCredit {
@@ -137,6 +139,8 @@ export interface Event {
   title: string;
   slug: string;
   status: EventStatus;
+  ticketingMode: TicketingMode;
+  externalTicketUrl?: string;
   /** Short line above the title, e.g. "Amped Up presents". */
   strapline?: string;
   description: string;

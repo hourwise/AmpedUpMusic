@@ -1,0 +1,131 @@
+---
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Button from '@/components/ui/Button.astro';
+import Field from '@/components/ui/Field.astro';
+import { getServices, getSiteUpdates } from '@/services/index.ts';
+import { formatFullDate } from '@/lib/dates.ts';
+import { NotFoundError, ValidationError } from '@/lib/validation.ts';
+import { parseUpdateForm, UPDATE_LABELS } from '@/services/d1/updates.ts';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const updates = getSiteUpdates();
+let submitted: FormData | undefined;
+let error = '';
+let id = Astro.url.searchParams.get('edit') ?? '';
+
+if (Astro.request.method === 'POST') {
+  const operatorEmail = Astro.locals.operator?.email;
+  if (!operatorEmail) return new Response(null, { status: 403 });
+  try {
+    submitted = await Astro.request.formData();
+    id = String(submitted.get('id') ?? '');
+    const intent = submitted.get('intent');
+    if (intent === 'unpublish' && id) {
+      await updates.unpublish(id, operatorEmail);
+      return Astro.redirect(`/admin/updates?edit=${encodeURIComponent(id)}&saved=1`, 303);
+    }
+    if (intent !== 'draft' && intent !== 'publish' && intent !== 'save') {
+      throw new ValidationError({ intent: 'Choose how to save the post.' });
+    }
+    const saved = await updates.save(id || undefined, parseUpdateForm(submitted), intent, operatorEmail);
+    return Astro.redirect(`/admin/updates?edit=${encodeURIComponent(saved)}&saved=1`, 303);
+  } catch (problem) {
+    if (problem instanceof ValidationError) {
+      Astro.response.status = 400;
+      error = Object.values(problem.fields).join(' ');
+    } else if (problem instanceof NotFoundError) {
+      Astro.response.status = 404;
+      error = 'That post no longer exists.';
+    } else {
+      Astro.response.status = 500;
+      error = 'The post could not be saved. Please try again.';
+    }
+  }
+}
+
+const [posts, gigs] = await Promise.all([updates.listAdmin(), getServices().admin.listAll()]);
+const selected = posts.find((post) => post.id === id);
+if (id && !selected && !error) {
+  Astro.response.status = 404;
+  error = 'That post no longer exists.';
+}
+const field = (name: string, original?: string) => String(submitted?.get(name) ?? original ?? '');
+const published = Boolean(selected?.publishedAt);
+const saved = Astro.url.searchParams.get('saved') === '1';
+const kinds = Object.entries(UPDATE_LABELS).map(([value, label]) => ({ value, label }));
+const gigOptions = [
+  { value: '', label: 'No gig linked' },
+  ...gigs.map((gig) => ({ value: gig.id, label: `${gig.title} · ${gig.shortDateLabel}` })),
+];
+---
+
+<AdminLayout title="Site updates" subtitle="Write blog posts, gig recaps and links to social posts." wide>
+  <div class="updates-admin">
+    <section class="surface update-editor">
+      <h2 class="display display-sm">{selected ? 'Edit post' : 'New post'}</h2>
+      {error && <p role="alert">{error}</p>}
+      {!error && saved && <p role="status">{published ? 'Published on the Updates page.' : 'Draft saved.'}</p>}
+      <form action="/admin/updates" method="post" class="editor-form">
+        <input type="hidden" name="id" value={selected?.id ?? ''} />
+        <Field label="Post type" name="kind" as="select" options={kinds} value={field('kind', selected?.kind ?? 'blog')} />
+        <Field label="Title" name="title" value={field('title', selected?.title)} maxlength={160} required />
+        <Field label="Related gig" name="eventId" as="select" options={gigOptions} value={field('eventId', selected?.eventId)}
+          hint="Link a post to the gig to show it on the gig page as well." />
+        <Field label="Post text" name="body" as="textarea" rows={9} maxlength={12000} value={field('body', selected?.body)}
+          hint="Use blank lines for paragraphs. A social post can use a link on its own." />
+        <Field label="Related link" name="linkUrl" type="url" value={field('linkUrl', selected?.linkUrl)}
+          hint="Required for a social post. Paste the full HTTPS link." />
+        <Field label="Cover image" name="imageUrl" value={field('imageUrl', selected?.imageUrl)}
+          hint="Optional. Use an HTTPS image URL or an Amped Up /media/ path." />
+        <Field label="Image description" name="imageAlt" value={field('imageAlt', selected?.imageAlt)} maxlength={200}
+          hint="Describe what the cover image shows." />
+        <div class="editor-actions">
+          {published ? (
+            <>
+              <button class="btn btn-volt btn-md" type="submit" name="intent" value="save">Save changes</button>
+              <button class="btn btn-outline btn-md" type="submit" name="intent" value="unpublish" formnovalidate>Unpublish</button>
+              <Button href={`/news/${selected?.slug}`} variant="outline">View post</Button>
+            </>
+          ) : (
+            <>
+              <button class="btn btn-outline btn-md" type="submit" name="intent" value="draft">Save draft</button>
+              <button class="btn btn-volt btn-md" type="submit" name="intent" value="publish">Publish</button>
+            </>
+          )}
+        </div>
+      </form>
+    </section>
+
+    <section class="surface update-list">
+      <div class="editor-actions">
+        <h2 class="display display-sm">Posts</h2>
+        {selected && <Button href="/admin/updates" variant="outline" size="sm">New post</Button>}
+      </div>
+      {posts.length === 0 ? <p>No posts yet.</p> : (
+        <ul>
+          {posts.map((post) => (
+            <li>
+              <a href={`/admin/updates?edit=${encodeURIComponent(post.id)}`}>{post.title}</a>
+              <p>{UPDATE_LABELS[post.kind]} · {post.publishedAt ? formatFullDate(post.publishedAt) : 'Draft'}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p><a href="/news">View public Updates</a></p>
+    </section>
+  </div>
+</AdminLayout>
+
+<style>
+  .updates-admin { display: grid; gap: var(--s-5); align-items: start; }
+  .update-editor, .update-list { display: grid; gap: var(--s-4); min-width: 0; padding: var(--s-5); }
+  .editor-form { display: grid; gap: var(--s-4); }
+  .editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3); }
+  .update-list li { padding-block: var(--s-3); border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
+  .update-list li p { color: var(--text-muted); font-size: var(--step--1); }
+  .update-list a { color: var(--volt); }
+  [role="alert"] { color: var(--stop); }
+  @media (min-width: 62rem) {
+    .updates-admin { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  }
+</style>

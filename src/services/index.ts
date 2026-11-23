@@ -40,6 +40,7 @@
 import { DEPLOY_ENV } from '@/lib/environment.ts';
 import type { Services, SocialService } from './contracts.ts';
 import { createD1RefundRecording, refundOperatorAllowed } from './orders/refunds.ts';
+import { createD1Updates } from './d1/updates.ts';
 import { createD1AdminEventService } from './d1/admin.ts';
 import { createD1ArtistMutations, createD1ArtistService, type ArtistMutationService } from './d1/artists.ts';
 import { createD1AuditService } from './d1/audit.ts';
@@ -344,6 +345,11 @@ export function getPublicMediaObject(
  */
 export function getGalleryReads(): Pick<MediaMutationService, 'listGalleryForEvents'> {
   return getAdminMediaMutations();
+}
+
+export function getSiteUpdates() {
+  if (!database) throw new Error('The D1 binding "DB" is not available for site updates.');
+  return createD1Updates(database);
 }
 
 /**
