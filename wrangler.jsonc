@@ -190,18 +190,15 @@
         {
           "binding": "DB",
           "database_name": "ampedup-production",
-          // TODO-OWNER: run `npx wrangler d1 create ampedup-production`
-          // (exact steps in Docs/AMPED-V1-PROMO-DEPLOY.md) and paste the
-          // returned database_id here. Do not deploy until this is real.
-          "database_id": "TODO-OWNER-paste-production-d1-database-id"
+          // Created by the owner 2026-11-27 (`wrangler d1 create
+          // ampedup-production`, region WEUR).
+          "database_id": "3a0a27c4-54ec-42d6-a60c-024480b00dd8"
         }
       ],
       "r2_buckets": [
         {
           "binding": "MEDIA",
-          // TODO-OWNER: create this bucket first
-          // (`npx wrangler r2 bucket create ampedup-music-media-production`)
-          // or change the name to the bucket you actually create.
+          // Created by the owner 2026-11-27 (private, Standard class).
           "bucket_name": "ampedup-music-media-production"
         }
       ]
