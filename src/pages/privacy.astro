@@ -21,7 +21,7 @@ export const prerender = true;
   <PageHeader
     eyebrow="Your data"
     title="Privacy"
-    intro="Short version: we store your name and email so we can sell you a ticket and let you in. Card details are entered on the payment provider’s page."
+    intro="Short version: we store as little as possible. We sell the tickets for our own gigs, but each booking is completed on the website of a ticketing provider we choose for that event, and their privacy notice covers the booking and the payment. This site does not take payments and does not send ticket emails."
     trail={[{ label: 'Home', href: '/' }]}
     wide={false}
   />
@@ -39,47 +39,53 @@ export const prerender = true;
       </p>
 
       <h2>What we collect, and why</h2>
-      <h3>When you buy a ticket</h3>
-      <ul>
-        <li>Your name and email address, so we can send tickets and respond to order enquiries.</li>
-        <li>Your phone number, if you give us one, only so we can reach you if a gig changes.</li>
-        <li>What you bought, when, and for how much.</li>
-        <li>
-          A payment reference from our payment provider. We never receive or store your card number.
-        </li>
-      </ul>
-      <p>Legal basis: performance of a contract - we cannot sell you a ticket without this.</p>
+      <h3>When you book a ticket</h3>
+      <p>
+        Ticket booking happens on the website of the ticketing provider we use for that gig. The
+        provider collects your name, email and payment details under their own privacy notice, and
+        any provider fees are shown before you pay. This site takes no payments, and we do not
+        receive or store card numbers for those bookings.
+      </p>
+      <!-- [OWNER TO CONFIRM: what booking details the provider passes on for the door, if any] -->
 
       <h3>When you contact us</h3>
       <p>We use the information in your email to respond to your enquiry.</p>
+      <p>Legal basis: performance of a contract - we need your details to answer you properly.</p>
 
-      <h3>When you scan in at a gig</h3>
-      <ul>
-        <li>That your ticket was admitted, and when.</li>
-      </ul>
+      <h3>When you come to a gig</h3>
       <p>
-        Your QR code is a random admission credential. It contains no personal information at all,
-        so a photograph of a ticket tells a stranger nothing about its owner.
+        Admission is from the ticket the booking provider issued for that gig. Any record made at
+        the door notes that a ticket was admitted and when; it does not add anything about you
+        beyond what the provider already holds.
       </p>
+      <!-- [OWNER TO CONFIRM: how door admission is recorded for each gig] -->
 
       <h2>What we do not do</h2>
       <ul>
         <li>We do not sell, rent or share your details with anyone for marketing.</li>
-        <li>We do not store card numbers. Payment is handled entirely by our payment provider.</li>
-        <li>We do not run advertising or behavioural tracking on this site.</li>
+        <li>
+          We take no payments on this site and never see card numbers. The ticketing provider for
+          each gig takes the booking and payment under their own privacy notice.
+        </li>
+        <li>We run no analytics, advertising or behavioural tracking on this site.</li>
       </ul>
 
       <h2>Who processes data for us</h2>
       <ul>
         <li>Cloudflare for hosting, database and file storage.</li>
-        <li>Our payment provider - taking the payment and confirming it.</li>
-        <li>Our email provider sends ticket confirmations when enabled.</li>
+        <li>
+          The ticketing provider for each gig, who handle your booking and payment under their own
+          privacy notice.
+        </li>
       </ul>
 
       <h2>How long we keep it</h2>
       <ul>
-        <li>Order and ticket records: six years, because we have to for accounting.</li>
         <li>Enquiries: two years.</li>
+        <li>
+          We do not hold booking or payment records for tickets booked through a provider - those
+          stay with the provider.
+        </li>
       </ul>
 
       <h2>Your rights</h2>
@@ -95,7 +101,10 @@ export const prerender = true;
 
       <h2>Cookies</h2>
       <p>
-        This site uses browser session storage to remember your checkout attempt while you move between the gig page, payment provider and payment status page.
+        This site sets no cookies and runs no analytics or advertising scripts. The only browser
+        storage our own code uses is session storage during on-site checkout, and that checkout is
+        switched off at the moment. If it is switched on, session storage remembers your checkout
+        attempt while you move between the gig page, the payment page and the payment status page.
       </p>
     </div>
   </div>

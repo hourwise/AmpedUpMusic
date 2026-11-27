@@ -32,7 +32,7 @@ const venues = await getServices().venues.list();
       <p>Access arrangements vary by venue. Email <a href={`mailto:${SITE.ticketsEmail}`}>{SITE.ticketsEmail}</a> before booking to discuss viewing positions, personal assistant tickets or help at the door.</p>
 
       <h2>On the door</h2>
-      <p>Bring your ticket QR code on your phone or as a printout. If it won’t scan, speak to the door team and have your order reference ready if you have it.</p>
+      <p>Your ticket comes from the booking provider for that gig. Bring the code or QR they sent you on your phone or as a printout. If it will not scan, speak to the door team and have your booking reference ready if you have it.</p>
     </div>
 
     <section aria-labelledby="venues-heading" class="access-venues">
@@ -60,7 +60,7 @@ const venues = await getServices().venues.list();
 
     <section aria-labelledby="site-heading" class="prose">
       <h2 id="site-heading">This website</h2>
-      <p>Ticket availability is shown in text as well as colour. Online checkout needs JavaScript. Contact the ticket team if you need help booking or using this site.</p>
+      <p>Ticket availability is shown in text as well as colour. Booking happens on the ticketing provider’s website for each gig, and that site needs JavaScript. If you need help booking or using this site, email <a href={`mailto:${SITE.ticketsEmail}`}>{SITE.ticketsEmail}</a>.</p>
       <div class="access-actions">
         <Button href="/contact" variant="volt" size="lg">Tell us about a problem</Button>
       </div>

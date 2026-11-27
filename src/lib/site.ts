@@ -22,7 +22,7 @@ export const SITE = {
   url: 'https://ampedupmusicpromo.co.uk',
   tagline: 'Live music, properly promoted.',
   description:
-    'Amped Up Music Promotions puts on independent live music across the North West. Gig listings, tickets and everything you need for the night.',
+    'Amped Up Music Promotions puts on independent live music across the North West. Gig listings and tickets.',
   email: 'hello@ampedupmusicpromo.co.uk',
   ticketsEmail: TICKET_INFO_EMAIL,
   locale: 'en-GB',
