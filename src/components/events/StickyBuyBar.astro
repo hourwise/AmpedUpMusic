@@ -12,12 +12,15 @@
  * hidden entirely when nothing is on sale.
  */
 import type { EventView } from '@/types/view.ts';
+import { ticketProviderNameFor } from '@/lib/ticket-provider.ts';
 
 interface Props {
   event: EventView;
 }
 
 const { event } = Astro.props;
+// AMP-R2: Amped Up sells the ticket; the bar only names the booking platform.
+const providerName = ticketProviderNameFor(event);
 ---
 
 {
@@ -29,9 +32,10 @@ const { event } = Astro.props;
           <span class="buybar-meta">
             {event.dayLabel}
             {event.priceFromLabel && <> &middot; from {event.priceFromLabel}</>}
+            {event.externalBookingHref && providerName && <> &middot; via {providerName}</>}
           </span>
         </div>
-        <a class="buybar-cta" href={event.externalBookingHref ?? '#tickets'} rel={event.externalBookingHref ? 'noopener' : undefined}>{event.externalBookingHref ? 'External tickets' : 'Tickets'}</a>
+        <a class="buybar-cta" href={event.externalBookingHref ?? '#tickets'} rel={event.externalBookingHref ? 'noopener' : undefined}>Get tickets</a>
       </div>
     </div>
   )

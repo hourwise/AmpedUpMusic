@@ -3,6 +3,7 @@ import { openEphemeralDatabase } from '../src/db/local.ts';
 import { migrate } from '../src/db/migrations.ts';
 import { applySeed } from '../src/db/seed.ts';
 import { parseGigInput, type ValidatedGigInput } from '../src/lib/validation.ts';
+import { SITE } from '../src/lib/site.ts';
 import { musicEventJsonLd, sitemapPaths } from '../src/lib/seo.ts';
 import { createServices } from '../src/services/index.ts';
 import { createD1GigMutations } from '../src/services/d1/events.ts';
@@ -95,7 +96,24 @@ describe('booking methods and site updates', () => {
     ]);
     expect(offsite).toMatchObject({ ticketingMode: 'external', externalBookingHref: external, onSale: false, ticketTypes: [] });
     expect(offsite?.priceFromInPence).toBeUndefined();
-    expect(musicEventJsonLd(offsite!)).not.toHaveProperty('offers');
+    // AMP-R2: the external gig's offer points at the provider's booking page and
+    // names Amped Up as the seller. It claims no price and no availability,
+    // because the platform holds both - that is the "no fake inventory" rule.
+    expect(musicEventJsonLd(offsite!)).toMatchObject({
+      organizer: { '@type': 'Organization', name: SITE.name },
+      offers: [
+        {
+          '@type': 'Offer',
+          category: 'https://schema.org/EventTicket',
+          url: external,
+          seller: { '@type': 'Organization', name: SITE.name },
+        },
+      ],
+    });
+    const [externalOffer] = (musicEventJsonLd(offsite!) as { offers: Record<string, unknown>[] }).offers;
+    expect(externalOffer).not.toHaveProperty('price');
+    expect(externalOffer).not.toHaveProperty('availability');
+    expect(musicEventJsonLd(announcement!)).not.toHaveProperty('offers');
     expect(house).toMatchObject({ ticketingMode: 'internal', onSale: true, priceFromInPence: 1200 });
     expect(announcement).toMatchObject({ ticketingMode: 'disabled', onSale: false });
     const sales = (await gigs.listOnSale()).map(({ id }) => id);

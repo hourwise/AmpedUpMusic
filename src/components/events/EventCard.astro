@@ -15,6 +15,7 @@ import Badge from '@/components/ui/Badge.astro';
 import Button from '@/components/ui/Button.astro';
 import { dateBlockParts, machineDate, relativeDayLabel } from '@/lib/dates.ts';
 import { AGE_RESTRICTION_SHORT } from '@/lib/text.ts';
+import { ticketProviderNameFor } from '@/lib/ticket-provider.ts';
 import type { EventView } from '@/types/view.ts';
 
 interface Props {
@@ -34,6 +35,9 @@ const relative = event.isPast ? null : relativeDayLabel(event.startsAt);
 const headline = event.lineup[0];
 const support = event.lineup.slice(1);
 const isDisrupted = event.status === 'cancelled' || event.status === 'postponed';
+// AMP-R2: the booking link belongs to a ticketing PROVIDER. Amped Up sells the
+// ticket; the card only names the platform the booking page is on.
+const providerName = ticketProviderNameFor(event);
 ---
 
 <article class:list={['card', `card-${layout}`, isDisrupted && 'card-disrupted']}>
@@ -119,14 +123,19 @@ const isDisrupted = event.status === 'cancelled' || event.status === 'postponed'
               size="sm"
               aria-label={
                 event.externalBookingHref
-                  ? `Buy external tickets for ${event.title} on ${event.dateLabel}`
+                  ? `Get tickets for ${event.title} on ${event.dateLabel}${
+                      providerName ? ` on ${providerName}` : ''
+                    }`
                   : event.onSale
                   ? `Buy tickets for ${event.title} on ${event.dateLabel}`
                   : `See details for ${event.title} on ${event.dateLabel}`
               }
             >
-              {event.externalBookingHref ? 'External tickets' : event.onSale ? 'Tickets' : 'Details'}
+              {event.externalBookingHref ? 'Get tickets' : event.onSale ? 'Tickets' : 'Details'}
             </Button>
+            {event.externalBookingHref && providerName && (
+              <span class="card-cta-via">via {providerName}</span>
+            )}
           </div>
         )
       }
@@ -301,6 +310,17 @@ const isDisrupted = event.status === 'cancelled' || event.status === 'postponed'
     margin-left: auto;
     position: relative;
     z-index: 2;
+    display: grid;
+    justify-items: end;
+    gap: var(--s-1);
+  }
+
+  /* AMP-R2: the booking platform's name under the CTA. Amped Up is the seller;
+     this only says whose booking page the button opens. */
+  .card-cta-via {
+    font-size: var(--step--2);
+    color: var(--text-faint);
+    letter-spacing: 0.02em;
   }
 
   /* --- Feature layout ----------------------------------------------------- */

@@ -1,8 +1,9 @@
 /**
  * AMPED-R1 — the site-level Amped Up checkout switch (`AMPED_CHECKOUT_ENABLED`).
  *
- * Release 1 is promotion-first: gigs sell through an external ticket seller or
- * are promotion only, and Amped Up's own SumUp checkout stays OFF in
+ * Release 1 is promotion-first: every ticket is sold by Amped Up, booked
+ * through an external ticketing PROVIDER (Skiddle, Eventbrite, ...), or the gig
+ * is promotion only, and Amped Up's own SumUp checkout stays OFF in
  * production until release 2, after staging certification. This module is the
  * single authority for that decision. It reads one Worker var:
  *
@@ -23,7 +24,7 @@
  *  - `getCheckout()`, `getSumUpVerification()`, the reconciliation seam and
  *    the discrepancy-detection seam all refuse with
  *    `PaymentConfigurationError`, so no SumUp API call is possible at all;
- *  - the Tickets page lists only external-seller gigs, because an internal
+ *  - the Tickets page lists only external-provider gigs, because an internal
  *    gig projects as promotion only and `listOnSale()` drops those.
  *
  * WHY THE READ IS AT MODULE LOAD
@@ -88,7 +89,7 @@ export function isCheckoutEnabled(): boolean {
 
 /** Customer-facing copy for every blocked checkout response. */
 export const CHECKOUT_DISABLED_MESSAGE =
-  'Amped Up online checkout is not available on this site. Tickets are sold by the ticket seller listed on the gig page.';
+  'Amped Up online checkout is not available on this site. Tickets are sold by Amped Up through the ticketing provider listed on the gig page.';
 
 export const CHECKOUT_DISABLED_CODE = 'checkout-disabled' as const;
 

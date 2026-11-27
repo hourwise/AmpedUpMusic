@@ -81,7 +81,7 @@ export interface EventView {
    */
   savedTicketingMode?: TicketingMode;
   externalTicketUrl?: string;
-  /** Booking link only while this gig is publicly bookable via its seller. */
+  /** Booking link only while this gig is publicly bookable via its provider. */
   externalBookingHref?: string;
   strapline?: string;
   description: string;

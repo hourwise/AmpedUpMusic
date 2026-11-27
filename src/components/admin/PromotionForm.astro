@@ -76,7 +76,7 @@ const checkoutEnabled = isCheckoutEnabled();
 const ticketingMode = event?.ticketingMode ?? (checkoutEnabled ? 'internal' : 'external');
 const TICKETING_OPTIONS = [
   ...(checkoutEnabled ? [{ value: 'internal', label: 'Amped Up checkout (SumUp)' }] : []),
-  { value: 'external', label: 'External ticket seller' },
+  { value: 'external', label: 'Ticketing provider (external booking link)' },
   { value: 'disabled', label: 'Promotion only (hide ticket buying)' },
 ];
 
@@ -391,17 +391,17 @@ const ticketRows = event?.ticketTypes.length
     {event?.savedTicketingMode === 'internal' && !checkoutEnabled && (
       <p class="panel-intro" role="note">
         This gig is saved as “Amped Up checkout”, but Amped Up checkout is switched off on this
-        site, so it shows publicly as promotion only with no buying controls. Choose an external
-        ticket seller if tickets should be bookable from this page.
+        site, so it shows publicly as promotion only with no buying controls. Choose a ticketing
+        provider if tickets should be bookable from this page.
       </p>
     )}
     <div data-external-ticketing hidden={ticketingMode !== 'external'}>
       <Field
         name="externalTicketUrl"
-        label="External booking link"
+        label="Ticketing provider booking link"
         type="url"
         value={event?.externalTicketUrl}
-        hint="Paste the full HTTPS booking page for this gig. The seller handles payment, tickets and receipts."
+        hint="Paste the full HTTPS booking page for this gig. Amped Up remains the seller; the provider is the platform that takes payment and issues the ticket. Ticket questions still come to the ticket team."
       />
     </div>
     <p class="panel-intro" data-disabled-ticketing hidden={ticketingMode !== 'disabled'}>

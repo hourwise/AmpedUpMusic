@@ -13,10 +13,11 @@ import Button from '@/components/ui/Button.astro';
 import Callout from '@/components/ui/Callout.astro';
 import EmptyState from '@/components/ui/EmptyState.astro';
 import { getServices } from '@/services/index.ts';
-import { TICKET_INFO_EMAIL } from '@/lib/site.ts';
+import { SITE, TICKET_INFO_EMAIL } from '@/lib/site.ts';
 import { breadcrumbJsonLd } from '@/lib/seo.ts';
 import { machineDate } from '@/lib/dates.ts';
 import { AGE_RESTRICTION_SHORT } from '@/lib/text.ts';
+import { ticketProviderNameFor } from '@/lib/ticket-provider.ts';
 import { applyPublicCache } from './gigs/_rendering.ts';
 
 const services = getServices();
@@ -54,7 +55,11 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
         />
       ) : (
         <ul class="tickets-rows">
-          {events.map((event) => (
+          {events.map((event) => {
+            // AMP-R2: Amped Up is the seller; the row only names the platform
+            // the booking page belongs to.
+            const providerName = ticketProviderNameFor(event);
+            return (
             <li class="trow">
               <div class="trow-when">
                 <time datetime={machineDate(event.startsAt)} class="trow-date">
@@ -71,7 +76,13 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
                   {event.venue.name}, {event.venue.city}
                   <span class="trow-age">{AGE_RESTRICTION_SHORT[event.ageRestriction]}</span>
                 </p>
-                {event.externalBookingHref ? <p>Check availability and prices with the seller.</p> : (
+                {event.externalBookingHref ? (
+                  <p class="trow-provider">
+                    {providerName
+                      ? <>Prices and availability on {providerName}.</>
+                      : <>Prices and availability on the booking platform.</>}
+                  </p>
+                ) : (
                 <ul class="trow-types">
                   {event.ticketTypes.map((ticket) => (
                     <li class:list={['ttype', !ticket.purchasable && 'ttype-out']}>
@@ -91,13 +102,20 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
                   rel={event.externalBookingHref ? 'noopener' : undefined}
                   variant={event.onSale || event.externalBookingHref ? 'volt' : 'outline'}
                   size="md"
-                  aria-label={`${event.externalBookingHref ? 'Buy external tickets for' : event.onSale ? 'Buy tickets for' : 'See'} ${event.title}`}
+                  aria-label={
+                    event.externalBookingHref
+                      ? `Get tickets for ${event.title}${providerName ? ` on ${providerName}` : ''}`
+                      : event.onSale
+                      ? `Buy tickets for ${event.title}`
+                      : `See ${event.title}`
+                  }
                 >
-                  {event.externalBookingHref ? 'External tickets' : event.onSale ? 'Buy' : 'Details'}
+                  {event.externalBookingHref ? 'Get tickets' : event.onSale ? 'Buy' : 'Details'}
                 </Button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )
     }
@@ -117,7 +135,8 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
     </div>}
 
     <p class="tickets-contact">
-      Ticket questions: <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>
+      Every ticket here is sold by {SITE.name}, whoever runs the booking page. Ticket questions:{' '}
+      <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>
     </p>
   </div>
 </SiteLayout>
@@ -195,6 +214,12 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-3);
+    font-size: var(--step--1);
+    color: var(--text-muted);
+  }
+
+  /* AMP-R2: the one line that names the booking platform for an external gig. */
+  .trow-provider {
     font-size: var(--step--1);
     color: var(--text-muted);
   }

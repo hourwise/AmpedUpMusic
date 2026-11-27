@@ -199,8 +199,8 @@ describe('an internal gig projected while the switch is off', () => {
     });
     await publish({
       ...base,
-      title: 'Offsite Seller Gig',
-      description: 'A synthetic gig whose tickets are sold by an external box office.',
+      title: 'Offsite Provider Gig',
+      description: 'A synthetic gig booked through an external ticketing provider.',
       ticketingMode: 'external',
       externalTicketUrl: 'https://box-office.example.invalid/show?from=amped',
     });
@@ -208,7 +208,7 @@ describe('an internal gig projected while the switch is off', () => {
     const services = createServices(local.db);
     const onSale = await services.events.listOnSale();
     // The Tickets page renders exactly this list: only the external gig.
-    expect(onSale.map((event) => event.title)).toEqual(['Offsite Seller Gig']);
+    expect(onSale.map((event) => event.title)).toEqual(['Offsite Provider Gig']);
 
     const house = (await services.events.listUpcoming()).find(
       (event) => event.title === 'House Checkout Gig',
@@ -265,8 +265,8 @@ describe('an internal gig projected while the switch is off', () => {
 });
 
 describe('the customer-facing answer is one clear message', () => {
-  it('names the listed seller as the place tickets come from', () => {
-    expect(CHECKOUT_DISABLED_MESSAGE).toMatch(/sold by the ticket seller listed/i);
+  it('says Amped Up sells the ticket and names the provider on the gig page', () => {
+    expect(CHECKOUT_DISABLED_MESSAGE).toMatch(/sold by Amped Up through the ticketing provider listed/i);
     expect(CHECKOUT_DISABLED_MESSAGE).toMatch(/Amped Up online checkout is not available/);
     expect(CHECKOUT_DISABLED_CODE).toBe('checkout-disabled');
   });

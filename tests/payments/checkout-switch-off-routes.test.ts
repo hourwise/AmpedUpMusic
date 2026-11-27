@@ -1,10 +1,10 @@
 /**
  * AMPED-R1: with the site-level checkout switch off, every public checkout
- * route answers with one clear "tickets are sold by the listed seller"
- * response BEFORE anything is read, and no service - therefore no SumUp
- * client - is reachable. The services module is mocked wholesale with spies
- * that fail the test on contact, so "no SumUp call is possible" is asserted,
- * not assumed.
+ * route answers with one clear "Amped Up sells the ticket through the named
+ * provider" response BEFORE anything is read, and no service - therefore no
+ * SumUp client - is reachable. The services module is mocked wholesale with
+ * spies that fail the test on contact, so "no SumUp call is possible" is
+ * asserted, not assumed.
  *
  * The route modules are imported dynamically AFTER `process.env` is set,
  * because `src/services/checkout-switch.ts` resolves its setting once at
@@ -57,7 +57,7 @@ describe('public checkout routes with AMPED_CHECKOUT_ENABLED off', () => {
     const body = (await response.json()) as { ok: boolean; error: string; message: string };
     expect(body.ok).toBe(false);
     expect(body.error).toBe('checkout-disabled');
-    expect(body.message).toMatch(/sold by the ticket seller listed/i);
+    expect(body.message).toMatch(/sold by Amped Up through the ticketing provider listed/i);
   }
 
   it('POST /api/checkout/orders refuses before validating even the attempt key', async () => {
@@ -146,7 +146,7 @@ describe('public checkout routes with AMPED_CHECKOUT_ENABLED off', () => {
         method: 'POST',
         body: JSON.stringify({
           title: 'Offsite Gig',
-          description: 'A synthetic gig payload that sends customers to an external seller.',
+          description: 'A synthetic gig payload that sends customers to a ticketing provider.',
           venueId: 'ven_lomax',
           doorsAt: '2099-12-05T19:00',
           startsAt: '2099-12-05T20:00',

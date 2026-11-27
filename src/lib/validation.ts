@@ -285,11 +285,11 @@ function parseGig(payload: unknown, options: GigInputParseOptions): ParseResult 
   if (ticketingMode !== undefined && !['internal', 'external', 'disabled'].includes(ticketingMode)) {
     fields.ticketingMode = 'Choose how tickets are sold for this gig.';
   } else if (ticketingMode === 'internal' && options.checkoutEnabled === false) {
-    fields.ticketingMode = 'Amped Up checkout is switched off on this site. Choose an external ticket seller, or promotion only.';
+    fields.ticketingMode = 'Amped Up checkout is switched off on this site. Choose a ticketing provider, or promotion only.';
   }
   const externalTicketUrl = ticketingMode === 'external' ? parseHttpsUrl(clean(body.externalTicketUrl)) : undefined;
   if (ticketingMode === 'external' && !externalTicketUrl) {
-    fields.externalTicketUrl = 'Enter the external ticket seller’s full HTTPS booking link.';
+    fields.externalTicketUrl = 'Enter the ticketing provider’s full HTTPS booking link for this gig.';
   }
 
   const managesInventory = !ticketingMode || ticketingMode === 'internal';
@@ -753,7 +753,7 @@ export function assessReadiness(
   if (!hasAccessInfo) blockers.push('Add access notes, or check the venue has standing information.');
 
   if (event.ticketingMode === 'external') {
-    if (!event.externalTicketUrl) blockers.push('Add the external ticket booking link.');
+    if (!event.externalTicketUrl) blockers.push('Add the ticketing provider’s booking link.');
   } else if (event.ticketingMode === 'internal') {
     const publicTypes = event.ticketTypes;
     if (publicTypes.length === 0) blockers.push('Add at least one public ticket type.');

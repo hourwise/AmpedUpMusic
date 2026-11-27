@@ -1,130 +1,169 @@
 ---
 /**
- * Ticket terms.
+ * Ticket terms — release 1 wording (AMP-R2).
  *
- * Drafted as placeholder commercial wording that reflects how the system
- * actually behaves - reservations, QR admission, refund routes - so that the
- * operators and their solicitor are editing something concrete rather than
- * starting from a blank page. It is NOT legal advice and must be reviewed
- * before launch (AMPED-11).
+ * Written for how release 1 actually sells tickets: **Amped Up Music
+ * Promotions is the seller and the organiser of every gig**, and the booking is
+ * completed on an external ticketing PROVIDER's platform which takes the
+ * payment and issues the ticket. The provider is not the seller and customer
+ * questions never go to it.
+ *
+ * The refund policy is the owner's commercial decision, so it is a marked
+ * placeholder rather than invented wording, and nothing here may be published
+ * to customers until the owner confirms it (AMPED-11).
+ *
+ * Amped Up's own checkout — our reservations, our QR tickets, our confirmation
+ * emails — is switched off site-wide in release 1 (`AMPED_CHECKOUT_ENABLED`),
+ * so its terms are not written here. They come back with release 2, next to
+ * the switch that turns the checkout on.
  */
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import PageHeader from '@/components/site/PageHeader.astro';
 import Callout from '@/components/ui/Callout.astro';
-import { SITE } from '@/lib/site.ts';
+import { SITE, TICKET_INFO_EMAIL } from '@/lib/site.ts';
 
 export const prerender = true;
 ---
 
 <SiteLayout
   title="Ticket terms"
-  description="Ticket terms and conditions for Amped Up Music Promotions: refunds, cancellations, postponements and admission."
+  description="Ticket terms for Amped Up Music Promotions gigs: who sells the ticket, the booking platform, refunds and admission."
 >
   <PageHeader
     eyebrow="The small print"
     title="Ticket terms"
-    intro="What you are buying, what happens if a gig changes, and how you get in."
+    intro="Who you are buying from, what the booking platform does, and what happens if a gig changes."
     trail={[{ label: 'Home', href: '/' }]}
     wide={false}
   />
 
   <div class="container terms">
-    <Callout tone="warn" label="Draft" title="Placeholder wording">
+    <Callout tone="warn" label="Release 1 draft" title="Owner to confirm before launch">
       <p>
-        These terms are a working draft written to match how the ticketing actually behaves. They
-        must be reviewed before the site takes real money.
+        These terms describe how release 1 sells tickets. The refund policy is still the
+        owner’s decision and is marked below as a placeholder. <strong>Review the marked
+        section before this page is shared with customers.</strong>
       </p>
     </Callout>
 
     <div class="prose">
       <h2>1. Who you are buying from</h2>
       <p>
-        Tickets are sold by {SITE.name}, the promoter of the event, not by the venue and not by a
-        ticketing agency. Any question about your order comes to us:
-        <a href={`mailto:${SITE.ticketsEmail}`}>{SITE.ticketsEmail}</a>.
+        Every ticket on this website is sold by {SITE.name}. We are also the organiser and promoter
+        of the gig. We are not the venue, and we are not a ticket agency buying tickets on your
+        behalf.
+      </p>
+      <p>
+        Anything about your ticket — a change of name, a problem at the door, a refund request — is
+        an Amped Up question, whatever the booking page says:
+        <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>.
       </p>
 
-      <h2>2. Prices and fees</h2>
+      <h2>2. The booking platform</h2>
       <p>
-        The price shown on the event page is the total price. We do not add booking fees, service
-        charges or payment fees at checkout. Prices include VAT where it applies.
+        For most gigs you complete the purchase on the website of a ticketing provider we use for
+        that event (for example Skiddle, Eventbrite or Ticket Tailor). Each gig page names the
+        platform for that gig. The platform processes the payment, issues your ticket and sends you
+        the confirmation, and <strong>that platform’s own terms apply to its booking process</strong>
+        alongside these terms.
+      </p>
+      <p>
+        The platform is a booking service working for us. It is not the seller of the ticket and it
+        is not responsible for the event. If its help pages tell you to contact “the organiser” or
+        “the promoter”, that is us — use the address above and we will handle it.
       </p>
 
-      <h2>3. Buying a ticket</h2>
+      <h2>3. Prices and fees</h2>
       <p>
-        When checkout opens, we hold your tickets for a limited time while you pay. If confirmation
-        is delayed, please do not pay again. <a href="/contact#ticket-support">Contact the ticket team</a>
-        if you’re unsure whether you were charged.
-      </p>
-      <p>
-        Your order is only confirmed once we have independently verified the payment with our
-        payment provider. A message in your browser saying the payment succeeded is not on its own
-        confirmation; the confirmation email is.
+        The price on the gig page is the ticket price. The booking platform may add a booking fee,
+        an instalment fee or a card fee of its own; any fee it adds is shown by the platform on its
+        checkout before you pay, and we do not add further charges on top of what it shows you.
       </p>
 
-      <h2>4. Your tickets</h2>
+      <h2>4. If a payment looks unfinished</h2>
       <p>
-        Tickets are emailed to you, each with its own QR code. The QR code is an admission
-        credential and contains no personal information. Each ticket admits one person once.
-      </p>
-      <p>
-        If the email does not arrive, check your spam folder and then contact the ticket team. If you have an order reference, keep it handy and speak to the door team if your QR code won’t scan.
-      </p>
-
-      <h2>5. Admission</h2>
-      <p>
-        Age restrictions are shown on every event page and are set by the venue licence. Where a
-        show is 18+, photo ID is required. The venue may refuse admission in line with its own
-        conditions of entry, including for intoxication or behaviour.
-      </p>
-      <p>
-        Doors and stage times are our best information at the time of publishing and can change.
+        If the platform’s payment page closes, errors or seems not to have worked,
+        <strong>please do not pay again straight away</strong>. Check your bank or card statement
+        and your email (including spam) for a confirmation first. If you were charged but have no
+        ticket, email <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a> with the gig,
+        the date and the platform’s order reference. We can confirm whether the tickets exist before
+        you spend anything twice.
       </p>
 
-      <h2>6. If we cancel</h2>
+      <h2>5. Your ticket and getting in</h2>
       <p>
-        If we cancel an event, check the event notice for refund arrangements. Contact the ticket team with your order reference if you need help.
+        Your ticket comes from the booking platform you bought it on, by email or in its app, as a
+        barcode or QR code. Each ticket admits one person once, and it is not a ticket until the
+        platform has confirmed the payment.
+      </p>
+      <p>
+        Age restrictions are shown on every gig page and come from the venue’s licence; where a show
+        is 18+ you need photo ID. The venue can refuse admission under its own conditions of entry,
+        including for intoxication or behaviour. Doors and stage times are our best information when
+        we publish and can change.
       </p>
 
-      <h2>7. If we postpone or move the venue</h2>
+      <h2>6. If the gig changes</h2>
       <p>
-        If the date or venue changes, check the event notice for the new arrangements and how to request a refund.
+        If we cancel, postpone or move a gig, we update the gig page and contact buyers through the
+        contact details held on the booking. Tell the platform’s order the right email address. If
+        you do not receive a message you expected about a gig you bought, ask us at the address
+        above.
       </p>
 
-      <h2>8. Change of line-up</h2>
+      <h2>7. Line-up changes</h2>
       <p>
-        Support acts occasionally change. A change to a support act is not grounds for a refund. If
-        the headline act does not appear, the event is treated as cancelled.
+        Support acts occasionally change. A change to a support act is not a reason to cancel your
+        ticket. If the headline act does not appear, we treat the event as cancelled.
       </p>
 
-      <h2>9. Refunds and resale</h2>
+      <h2>8. Refunds, changes and cancellations</h2>
+      <Callout tone="warn" label="[OWNER TO CONFIRM: refund policy]" title="Not yet agreed">
+        <p>
+          The refund policy for tickets sold through a booking platform has not been decided, so no
+          promise is made here yet. Nothing in this section should be published to customers until
+          the owner confirms it. It needs to state, at minimum: whether tickets are refundable at
+          all; the deadline and the fee, if any, for a refund requested by a buyer; what happens on
+          cancellation, postponement and a venue move; whether tickets can be transferred or returned
+          to the platform for resale; and who pays the platform’s fees back when a refund is due.
+        </p>
+        <p>
+          What is already settled: every refund request comes to {SITE.name} at
+          <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>, not to the platform’s
+          general helpline, and we handle it with the platform for you.
+        </p>
+      </Callout>
+
+      <h2>9. Transfer and resale</h2>
       <p>
-        Tickets are non-refundable except in the circumstances above. You may transfer a ticket to
-        someone else - just send them the ticket email - but tickets may not be resold for more than
-        the face value. We reserve the right to void tickets we believe have been resold at a
-        profit.
+        You can give your ticket to someone else. Do not sell one for more than you paid; we can void
+        a ticket we believe has been resold at a profit.
       </p>
 
       <h2>10. Your data</h2>
       <p>
-        We store your name, email address and order details so that we can sell you a ticket and let
-        you in. We never store card details. See our <a href="/privacy">privacy notice</a>.
+        The booking platform takes your payment details and never passes the card data to us, and it
+        holds your booking record. We receive what we need to run the gig and let you in, and we keep
+        order records so we can answer your questions. See our <a href="/privacy">privacy notice</a>.
       </p>
 
       <h2>11. Access</h2>
       <p>
-        See our <a href="/accessibility">accessibility information</a> and contact us before booking to check which arrangements the venue can offer.
+        See our <a href="/accessibility">accessibility information</a>, and contact us before booking
+        to check what the venue can offer.
       </p>
 
       <h2>12. Liability</h2>
       <p>
-        Nothing in these terms limits our liability for death or personal injury caused by
-        negligence, or for fraud. Your statutory rights are not affected.
+        Nothing in these terms limits our liability for death or personal injury caused by negligence,
+        or for fraud. Your statutory rights are not affected.
       </p>
 
       <h2>13. Contact</h2>
       <p>
-        {SITE.name}, <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.
+        Tickets: <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>.
+        Everything else: {SITE.name}, <a href={`mailto:${SITE.email}`}>{SITE.email}</a>, or use the
+        <a href="/contact">contact page</a>.
       </p>
     </div>
   </div>

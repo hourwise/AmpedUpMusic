@@ -17,6 +17,7 @@ import Badge from '@/components/ui/Badge.astro';
 import Button from '@/components/ui/Button.astro';
 import { machineDate, relativeDayLabel } from '@/lib/dates.ts';
 import { AGE_RESTRICTION_SHORT } from '@/lib/text.ts';
+import { ticketProviderNameFor } from '@/lib/ticket-provider.ts';
 import type { EventView } from '@/types/view.ts';
 
 interface Props {
@@ -34,8 +35,13 @@ const headline = event.lineup[0];
 const support = event.lineup.slice(1);
 const primaryHref = event.externalBookingHref ?? ctaHref ?? (variant === 'home' ? event.href : '#tickets');
 const ticketInfo = event.ticketingMode === 'internal' && !event.isPast;
+// AMP-R2: the external service is the booking PROVIDER, never "the seller" -
+// Amped Up sells every ticket. The label names the platform when we know it.
+const providerName = ticketProviderNameFor(event);
 const ctaLabel = event.externalBookingHref
-  ? 'Buy tickets externally'
+  ? providerName
+    ? `Get tickets on ${providerName}`
+    : 'Get tickets'
   : event.onSale ? 'Buy tickets' : variant === 'home' ? 'See the gig' : 'Ticket info';
 ---
 

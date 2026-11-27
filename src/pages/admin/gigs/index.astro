@@ -77,7 +77,7 @@ const past = gigs.filter((g) => g.isPast);
                     )}
                   </td>
                   <td>
-                    {gig.ticketingMode === 'external' ? 'External seller'
+                    {gig.ticketingMode === 'external' ? 'Ticketing provider'
                       : gig.ticketingMode === 'disabled' ? 'Promotion only'
                       : <AvailabilityBadge state={gig.availability} size="sm" />}
                   </td>

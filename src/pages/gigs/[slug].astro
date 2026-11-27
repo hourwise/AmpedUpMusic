@@ -32,6 +32,7 @@ import { getServices } from '@/services/index.ts';
 import { breadcrumbJsonLd, musicEventJsonLd } from '@/lib/seo.ts';
 import { paragraphs } from '@/lib/text.ts';
 import { SITE, TICKET_INFO_EMAIL } from '@/lib/site.ts';
+import { ticketProviderNameFor } from '@/lib/ticket-provider.ts';
 import { applyPublicCache, canonicalEventRedirect } from './_rendering.ts';
 
 const { slug } = Astro.params;
@@ -54,6 +55,9 @@ const [otherGigs, socialPosts] = event
 const alsoOn = event ? otherGigs.filter((e) => e.id !== event.id).slice(0, 3) : [];
 const body = event ? paragraphs(event.description) : [];
 const isDisrupted = event?.status === 'cancelled' || event?.status === 'postponed';
+// AMP-R2: the external service is only the booking PROVIDER - Amped Up is the
+// seller of every ticket - so the panel names the platform from its own link.
+const providerName = event ? ticketProviderNameFor(event) : undefined;
 
 const description = event
   ? `${event.title} at ${event.venue.name}, ${event.venue.city}. ${event.dateLabel}, doors ${
@@ -119,11 +123,20 @@ const description = event
         )}
         {event.externalBookingHref && (
           <aside class="event-tickets" aria-label="Tickets">
-            <Callout tone="info" title="Book with the ticket seller">
-              <p>The seller handles payment, receipts and tickets. For order or refund questions, contact the seller directly.</p>
-              <p><Button href={event.externalBookingHref} variant="volt" rel="noopener">Go to the ticket seller</Button></p>
+            <Callout tone="info" title="Tickets">
+              <p>
+                Tickets for this gig are sold by {SITE.name}
+                {providerName ? <> through {providerName}</> : null}. You’ll complete your booking on
+                their site. Ticket questions: <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>.
+              </p>
+              <p>
+                <Button href={event.externalBookingHref} variant="volt" rel="noopener">
+                  {providerName ? `Get tickets on ${providerName}` : 'Get tickets'}
+                </Button>
+              </p>
               <p class="ticket-questions">
-                Ticket questions: <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>
+                {SITE.name} is the seller of every ticket, whoever runs the booking page.{' '}
+                <a href="/ticket-terms">Ticket terms</a>
               </p>
             </Callout>
           </aside>

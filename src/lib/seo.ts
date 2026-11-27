@@ -118,17 +118,46 @@ function schemaStatus(event: EventView): string {
 export function musicEventJsonLd(event: EventView): Record<string, unknown> {
   const url = absoluteUrl(event.href);
 
-  // Public ticket types only: EventView already excludes hidden/guest types.
-  const offers = (event.ticketingMode === 'internal' ? event.ticketTypes : []).map((ticket) => ({
-    '@type': 'Offer',
-    name: ticket.name,
-    price: (ticket.priceInPence / 100).toFixed(2),
-    priceCurrency: 'GBP',
-    availability: schemaAvailability(ticket.availability),
-    url,
-    ...(ticket.salesOpenAt ? { validFrom: ticket.salesOpenAt } : {}),
-    ...(ticket.salesCloseAt ? { priceValidUntil: ticket.salesCloseAt } : {}),
-  }));
+  // AMP-R2 - who sells what, in structured data as on the page.
+  //
+  // Internal mode: Amped Up's own ticket types, with the real price and stock
+  // we hold.
+  //
+  // External mode: the gig is still sold by Amped Up; the booking page merely
+  // belongs to a ticketing PROVIDER. The offer therefore points at the
+  // provider's link with Amped Up named as the seller, and deliberately claims
+  // NO price and NO availability - the platform sets both and we cannot see
+  // them, so anything else would be an invented claim about stock.
+  //
+  // Promotion-only: no offer at all, because there is nothing to buy here.
+  const seller = {
+    '@type': 'Organization',
+    name: SITE.name,
+    url: CANONICAL_ORIGIN,
+  };
+  const offers: Record<string, unknown>[] =
+    event.ticketingMode === 'internal'
+      ? // Public ticket types only: EventView already excludes hidden/guest types.
+        event.ticketTypes.map((ticket) => ({
+          '@type': 'Offer',
+          name: ticket.name,
+          price: (ticket.priceInPence / 100).toFixed(2),
+          priceCurrency: 'GBP',
+          availability: schemaAvailability(ticket.availability),
+          url,
+          ...(ticket.salesOpenAt ? { validFrom: ticket.salesOpenAt } : {}),
+          ...(ticket.salesCloseAt ? { priceValidUntil: ticket.salesCloseAt } : {}),
+        }))
+      : event.externalBookingHref
+        ? [
+            {
+              '@type': 'Offer',
+              category: 'https://schema.org/EventTicket',
+              url: event.externalBookingHref,
+              seller,
+            },
+          ]
+        : [];
 
   const images = [event.posterUrl, event.heroUrl]
     .filter((image): image is string => Boolean(image))
