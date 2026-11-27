@@ -1,4 +1,5 @@
 import { parseHttpsUrl } from '@/lib/https-url.ts';
+import { isCheckoutEnabled } from '@/services/checkout-switch.ts';
 /**
  * D1 row projection - the D1 counterpart of src/services/mock/project.ts.
  *
@@ -45,6 +46,7 @@ import type {
   MediaAsset,
   SocialLinks,
   TicketType,
+  TicketingMode,
   Venue,
 } from '@/types/domain.ts';
 import type { EventView, LineupEntryView, TicketTypeView } from '@/types/view.ts';
@@ -258,7 +260,14 @@ export function projectEvent(event: Event, data: ProjectionData, now: Date): Eve
 
   const isPast = hasFinished(event.startsAt, event.endsAt, now);
   const publiclyOpen = event.status === 'published' && !isPast;
-  const sellable = publiclyOpen && event.ticketingMode === 'internal';
+  // AMPED-R1: with the site-level checkout switch off, a gig SAVED as
+  // internal ("Amped Up checkout") is projected publicly as promotion only.
+  // Everything downstream - cards, hero, buy bar, Tickets page, JSON-LD -
+  // keys off this effective mode, so the whole site degrades consistently
+  // and `listOnSale()` drops the gig from the ticket list on its own.
+  const ticketingMode: TicketingMode =
+    event.ticketingMode === 'internal' && !isCheckoutEnabled() ? 'disabled' : event.ticketingMode;
+  const sellable = publiclyOpen && ticketingMode === 'internal';
 
   const publicTypes = (data.ticketTypes.get(event.id) ?? [])
     .slice()
@@ -275,7 +284,7 @@ export function projectEvent(event: Event, data: ProjectionData, now: Date): Eve
 
   const purchasable = ticketTypes.filter((t) => t.purchasable);
   const priceFromInPence =
-    event.ticketingMode !== 'internal' ? undefined : purchasable.length > 0
+    ticketingMode !== 'internal' ? undefined : purchasable.length > 0
       ? Math.min(...purchasable.map((t) => t.priceInPence))
       : ticketTypes.length > 0
         ? Math.min(...ticketTypes.map((t) => t.priceInPence))
@@ -309,9 +318,10 @@ export function projectEvent(event: Event, data: ProjectionData, now: Date): Eve
     title: event.title,
     slug: event.slug,
     status: event.status,
-    ticketingMode: event.ticketingMode,
+    ticketingMode,
+    savedTicketingMode: event.ticketingMode,
     externalTicketUrl: event.externalTicketUrl,
-    externalBookingHref: publiclyOpen && event.ticketingMode === 'external' ? event.externalTicketUrl : undefined,
+    externalBookingHref: publiclyOpen && ticketingMode === 'external' ? event.externalTicketUrl : undefined,
     strapline: event.strapline,
     description: event.description,
     doorsAt: event.doorsAt,

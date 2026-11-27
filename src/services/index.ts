@@ -38,6 +38,7 @@
  */
 
 import { DEPLOY_ENV } from '@/lib/environment.ts';
+import { isCheckoutEnabled } from '@/services/checkout-switch.ts';
 import type { Services, SocialService } from './contracts.ts';
 import { createD1RefundRecording, refundOperatorAllowed } from './orders/refunds.ts';
 import { createD1Updates } from './d1/updates.ts';
@@ -511,10 +512,25 @@ export const getCheckoutStatus = (key: string, allowResume: boolean) =>
  * directly and pass an explicit provider into `beginPayment`, which is the
  * accepted injection seam.
  */
+/**
+ * AMPED-R1: the site-level switch (`AMPED_CHECKOUT_ENABLED`) is checked
+ * BEFORE any credential is consulted, in every seam that can talk to SumUp.
+ * With the switch off, a SumUp API call is not merely discouraged here - it
+ * is structurally impossible, because no seam hands out a client.
+ */
+function assertCheckoutEnabled(): void {
+  if (!isCheckoutEnabled()) {
+    throw new PaymentConfigurationError(
+      'Amped Up checkout is switched off in this deployment (AMPED_CHECKOUT_ENABLED).',
+    );
+  }
+}
+
 export function getCheckout(): {
   orders: OrderMutationService;
   provider: PaymentProvider;
 } {
+  assertCheckoutEnabled();
   const orders = orderMutations();
   if (!sumUpConfig) throw new PaymentConfigurationError();
   cachedPaymentProvider ??= createSumUpPaymentProvider(sumUpConfig);
@@ -538,6 +554,7 @@ export function getSumUpVerification(): {
   verifier: SumUpPaymentVerifier;
   fulfilment: TicketIssuanceService;
 } {
+  assertCheckoutEnabled();
   const orders = orderMutations();
   if (!sumUpConfig) throw new PaymentConfigurationError();
   cachedVerifier ??= createSumUpPaymentVerifier({

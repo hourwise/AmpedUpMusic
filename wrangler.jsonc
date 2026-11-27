@@ -45,7 +45,13 @@
     "enabled": true
   },
   "vars": {
-    "AMPED_ENV": "development"
+    "AMPED_ENV": "development",
+    // AMPED-R1: site-level Amped Up checkout switch. On in development and
+    // staging; production is off (see env.production below). Unset or
+    // unrecognised values default by environment, fail-closed, in
+    // src/services/checkout-switch.ts - this just makes the intent readable
+    // per environment.
+    "AMPED_CHECKOUT_ENABLED": "true"
 
     // AMPED-04A: Cloudflare Access origin verification. Both values are
     // non-secret and are supplied by the supervisor once a development Access
@@ -104,6 +110,9 @@
       ],
       "vars": {
         "AMPED_ENV": "staging",
+        // Staging keeps Amped Up checkout ON: it is where release 2 must
+        // certify SumUp before production is allowed to sell anything.
+        "AMPED_CHECKOUT_ENABLED": "true",
         "SUMUP_WEBHOOK_URL": "https://staging.ampedupmusicpromo.co.uk/api/webhooks/sumup"
       },
       "triggers": {
@@ -128,6 +137,79 @@
 
       // Secrets (SUMUP_API_KEY, SUMUP_MERCHANT_CODE) are set with
       // `wrangler secret put --env staging` and never appear in this file.
+    },
+
+    // AMPED-R1: production, promotion-first release 1.
+    //
+    // Same two-halves rule as staging: the environment is resolved at BUILD
+    // time from CLOUDFLARE_ENV, so the owner runs
+    //
+    //   CLOUDFLARE_ENV=production AMPED_ENV=production npm run build
+    //   npx wrangler deploy --env production --keep-vars
+    //
+    // Full owner runbook: Docs/AMPED-V1-PROMO-DEPLOY.md.
+    "production": {
+      "name": "ampedup-production",
+      // Served only from the custom domains below; no
+      //ampedup-production.<subdomain>.workers.dev hostname for the live site.
+      "workers_dev": false,
+      "routes": [
+        { "pattern": "ampedupmusicpromo.co.uk", "custom_domain": true },
+        // Kept as a route so the site answers on www even before the
+        // www -> apex Redirect Rule in Docs/AMPED-V1-PROMO-DEPLOY.md is
+        // created; once that rule is live the rule wins at the edge and
+        // this route merely remains as a fallback.
+        { "pattern": "www.ampedupmusicpromo.co.uk", "custom_domain": true }
+      ],
+      "vars": {
+        "AMPED_ENV": "production",
+        // Release 1 sells nothing through Amped Up: the switch is off.
+        // The code also defaults to off in production when this var is
+        // missing (fail-closed), so this line is intent, not the safety.
+        "AMPED_CHECKOUT_ENABLED": "false"
+        // Cloudflare Access origin verification (non-secret) - set these
+        // two after creating the production Access application:
+        // "CF_ACCESS_TEAM_DOMAIN": "https://<team-name>.cloudflareaccess.com",
+        // "CF_ACCESS_AUD": "<application-audience-tag>"
+      },
+      // NO cron in release 1, deliberately. The scheduled task only does
+      // payment reconciliation, reservation expiry, payment-discrepancy
+      // detection and ticket/email recovery work. None of it exists in this
+      // environment: checkout is switched off, there are no SumUp
+      // credentials and no email transport, and every payment pass already
+      // skips itself when unconfigured. An explicit empty list is required:
+      // omitting `triggers` here would INHERIT the top-level five-minute
+      // cron (see the staging note above). Revisit in release 2, when
+      // production checkout turns cron on together with the secrets.
+      "triggers": { "crons": [] },
+
+      // Production has its OWN D1 and R2, mirroring the staging shape.
+      // A database id is configuration, not a secret; the resources
+      // themselves are unreachable without the owner's Cloudflare login.
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ampedup-production",
+          // TODO-OWNER: run `npx wrangler d1 create ampedup-production`
+          // (exact steps in Docs/AMPED-V1-PROMO-DEPLOY.md) and paste the
+          // returned database_id here. Do not deploy until this is real.
+          "database_id": "TODO-OWNER-paste-production-d1-database-id"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          // TODO-OWNER: create this bucket first
+          // (`npx wrangler r2 bucket create ampedup-music-media-production`)
+          // or change the name to the bucket you actually create.
+          "bucket_name": "ampedup-music-media-production"
+        }
+      ]
+
+      // Release 1 needs NO secrets: checkout is off (no SumUp credentials)
+      // and no email is sent (no RESEND_API_KEY). Secrets, when release 2
+      // turns checkout on, go in via `wrangler secret put --env production`
+      // and never appear in this file.
     }
   }
 

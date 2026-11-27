@@ -23,8 +23,11 @@ import type { APIRoute } from 'astro';
 import { getCheckout } from '@/services/index.ts';
 import { PaymentConfigurationError } from '@/services/payments/sumup/types.ts';
 import { fail, fromError, json, readJson } from '../admin/gigs/_respond.ts';
+import { checkoutDisabledResponse, isCheckoutEnabled } from '@/services/checkout-switch.ts';
 
 export const POST: APIRoute = async ({ request }) => {
+  // AMPED-R1 switch off: refuse before touching any order or provider call.
+  if (!isCheckoutEnabled()) return checkoutDisabledResponse();
   const body = await readJson(request);
   if (!body) return fail(400, 'invalid');
 

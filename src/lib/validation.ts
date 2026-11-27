@@ -207,14 +207,22 @@ interface ParseResult {
  * Validate a create/update payload. An edit that omits ticket types leaves the
  * existing definitions alone (the caller decides via `ticketTypes === undefined`),
  * which is why the parser exposes `ticketTypes` even when empty.
+ *
+ * AMPED-R1: `checkoutEnabled` (default true) is the site-level checkout
+ * switch. With it off, the internal mode is rejected at the door - the admin
+ * cannot put a gig into a mode this site cannot fulfil.
  */
-export function parseGigInput(payload: unknown): { ok: true; value: ValidatedGigInput } | { ok: false; fields: Record<string, string> } {
-  const result = parseGig(payload);
+export interface GigInputParseOptions {
+  checkoutEnabled?: boolean;
+}
+
+export function parseGigInput(payload: unknown, options: GigInputParseOptions = {}): { ok: true; value: ValidatedGigInput } | { ok: false; fields: Record<string, string> } {
+  const result = parseGig(payload, options);
   if (result.value) return { ok: true, value: result.value };
   return { ok: false, fields: result.fields };
 }
 
-function parseGig(payload: unknown): ParseResult {
+function parseGig(payload: unknown, options: GigInputParseOptions): ParseResult {
   const fields: Record<string, string> = {};
   const body = (payload ?? {}) as Record<string, unknown>;
 
@@ -276,6 +284,8 @@ function parseGig(payload: unknown): ParseResult {
   const ticketingMode = body.ticketingMode === undefined ? undefined : clean(body.ticketingMode);
   if (ticketingMode !== undefined && !['internal', 'external', 'disabled'].includes(ticketingMode)) {
     fields.ticketingMode = 'Choose how tickets are sold for this gig.';
+  } else if (ticketingMode === 'internal' && options.checkoutEnabled === false) {
+    fields.ticketingMode = 'Amped Up checkout is switched off on this site. Choose an external ticket seller, or promotion only.';
   }
   const externalTicketUrl = ticketingMode === 'external' ? parseHttpsUrl(clean(body.externalTicketUrl)) : undefined;
   if (ticketingMode === 'external' && !externalTicketUrl) {

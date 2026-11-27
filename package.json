@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:production": "CLOUDFLARE_ENV=production AMPED_ENV=production astro build",
     "preview": "wrangler dev",
     "start": "astro dev",
     "astro": "astro",
@@ -18,6 +19,7 @@
     "test:watch": "vitest",
     "verify": "npm run typecheck && npm run build && npm run test",
     "db:migrate": "node src/db/cli.ts migrate",
+    "db:migrate:production": "node src/db/production-cli.ts migrate",
     "db:seed": "node src/db/cli.ts seed",
     "db:reset": "node src/db/cli.ts reset"
   },

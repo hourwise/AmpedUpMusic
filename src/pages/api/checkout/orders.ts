@@ -26,6 +26,7 @@ import { ValidationError } from '@/lib/validation.ts';
 import { PaymentConfigurationError } from '@/services/payments/sumup/types.ts';
 import { CheckoutAttemptConflict, validCheckoutAttemptKey } from '@/services/orders/service.ts';
 import { fail, fromError, json, readJson } from '../admin/gigs/_respond.ts';
+import { checkoutDisabledResponse, isCheckoutEnabled } from '@/services/checkout-switch.ts';
 
 /** The local, non-authoritative pending page the customer comes back to. */
 const RETURN_PATH = '/checkout/return';
@@ -91,6 +92,9 @@ function parse(
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  // AMPED-R1 switch off: the definitive answer comes before anything is read.
+  // No order, no reservation, no SumUp call is even reachable.
+  if (!isCheckoutEnabled()) return checkoutDisabledResponse();
   const key = request.headers.get('Checkout-Attempt');
   if (!validCheckoutAttemptKey(key)) return fail(400, 'invalid-attempt');
   const body = await readJson(request);

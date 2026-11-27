@@ -22,6 +22,13 @@ interface Env {
   ASSETS: Fetcher;
   /** "development" | "staging" | "production" */
   AMPED_ENV: string;
+  /**
+   * AMPED-R1 site-level Amped Up checkout switch ("true"/"false", also
+   * on/off/yes/no/1/0). Unset or unrecognised defaults by environment,
+   * fail-closed: off in production, on elsewhere. See
+   * src/services/checkout-switch.ts for the one authority on this value.
+   */
+  AMPED_CHECKOUT_ENABLED?: string;
 
   // AMPED-02A - Cloudflare D1.
   // Required, not optional: once the binding exists, a missing one is a

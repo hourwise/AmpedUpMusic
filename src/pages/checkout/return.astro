@@ -3,8 +3,10 @@ import SiteLayout from '@/layouts/SiteLayout.astro';
 import PageHeader from '@/components/site/PageHeader.astro';
 import Callout from '@/components/ui/Callout.astro';
 import Button from '@/components/ui/Button.astro';
+import { CHECKOUT_DISABLED_MESSAGE, isCheckoutEnabled } from '@/services/checkout-switch.ts';
 
 export const prerender = false;
+const checkoutEnabled = isCheckoutEnabled();
 Astro.response.headers.set('Cache-Control', 'no-store, max-age=0');
 ---
 
@@ -18,20 +20,31 @@ Astro.response.headers.set('Cache-Control', 'no-store, max-age=0');
   />
 
   <div class="container return-page">
-    <Callout tone="info" title="Waiting for your ticket email?">
-      <p><strong>Please do not pay again while we check.</strong> A delay can happen even if your payment went through.</p>
-    </Callout>
+    {checkoutEnabled ? (
+      <>
+        <Callout tone="info" title="Waiting for your ticket email?">
+          <p><strong>Please do not pay again while we check.</strong> A delay can happen even if your payment went through.</p>
+        </Callout>
 
-    <div class="prose" role="status" aria-live="polite">
-      <h2 data-status-title>Payment status unavailable</h2>
-      <p data-status-detail>We can show the status here if you started checkout in this browser tab.</p>
-      <p data-status-reference hidden></p>
-    </div>
+        <div class="prose" role="status" aria-live="polite">
+          <h2 data-status-title>Payment status unavailable</h2>
+          <p data-status-detail>We can show the status here if you started checkout in this browser tab.</p>
+          <p data-status-reference hidden></p>
+        </div>
+      </>
+    ) : (
+      <Callout tone="info" title="Checkout is not available">
+        <p>{CHECKOUT_DISABLED_MESSAGE}</p>
+        <p>If you already bought tickets, keep the email address you booked with. If you’re unsure or your tickets haven’t arrived, <a href="/contact#ticket-support">contact the ticket team</a>.</p>
+      </Callout>
+    )}
 
-    <div class="prose">
-      <p>Keep the email address you used at checkout and your order reference, if you have one.</p>
-      <p>If you’re unsure or your tickets haven’t arrived, <a href="/contact#ticket-support">contact the ticket team</a>.</p>
-    </div>
+    {checkoutEnabled && (
+      <div class="prose">
+        <p>Keep the email address you used at checkout and your order reference, if you have one.</p>
+        <p>If you’re unsure or your tickets haven’t arrived, <a href="/contact#ticket-support">contact the ticket team</a>.</p>
+      </div>
+    )}
 
     <div class="return-actions">
       <button class="btn btn-volt btn-md" type="button" data-resume-checkout hidden>Open existing checkout</button>

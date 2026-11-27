@@ -29,6 +29,7 @@ import AdminIcon from '@/components/admin/AdminIcon.astro';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.astro';
 import PosterImage from '@/components/events/PosterImage.astro';
 import { formatPence } from '@/lib/money.ts';
+import { isCheckoutEnabled } from '@/services/checkout-switch.ts';
 import type { Artist, Venue } from '@/types/domain.ts';
 import type { EventView } from '@/types/view.ts';
 
@@ -67,9 +68,14 @@ const STEPS = [
   { id: 'artwork', label: 'Artwork', hint: 'Poster and socials' },
 ];
 
-const ticketingMode = event?.ticketingMode ?? 'internal';
+// AMPED-R1: with the site-level checkout switch off, "Amped Up checkout" is
+// not offered at all. A gig saved in that mode projects publicly as
+// promotion only (`ticketingMode` above already reads `disabled`), and the
+// saved value earns an explanatory note below instead of a selectable option.
+const checkoutEnabled = isCheckoutEnabled();
+const ticketingMode = event?.ticketingMode ?? (checkoutEnabled ? 'internal' : 'external');
 const TICKETING_OPTIONS = [
-  { value: 'internal', label: 'Amped Up checkout (SumUp)' },
+  ...(checkoutEnabled ? [{ value: 'internal', label: 'Amped Up checkout (SumUp)' }] : []),
   { value: 'external', label: 'External ticket seller' },
   { value: 'disabled', label: 'Promotion only (hide ticket buying)' },
 ];
@@ -382,6 +388,13 @@ const ticketRows = event?.ticketTypes.length
   >
     <h2 class="panel-title display display-sm">Tickets</h2>
     <Field as="select" name="ticketingMode" label="How to book" options={TICKETING_OPTIONS} value={ticketingMode} />
+    {event?.savedTicketingMode === 'internal' && !checkoutEnabled && (
+      <p class="panel-intro" role="note">
+        This gig is saved as “Amped Up checkout”, but Amped Up checkout is switched off on this
+        site, so it shows publicly as promotion only with no buying controls. Choose an external
+        ticket seller if tickets should be bookable from this page.
+      </p>
+    )}
     <div data-external-ticketing hidden={ticketingMode !== 'external'}>
       <Field
         name="externalTicketUrl"

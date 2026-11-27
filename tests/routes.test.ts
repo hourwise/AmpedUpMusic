@@ -140,7 +140,9 @@ describe('ticket support and customer copy', () => {
     const promote = readFileSync(join(pages, 'promote-with-us.astro'), 'utf8');
     const footer = readFileSync(join(root, 'src', 'components', 'site', 'SiteFooter.astro'), 'utf8');
     expect(contact).toContain('id="ticket-support"');
-    expect(contact).toContain('mailto:${SITE.ticketsEmail}');
+    // AMPED-R1: the ticket-info address is one constant in src/lib/site.ts;
+    // every mailto must wire to it, so this text assertion follows it there.
+    expect(contact).toContain('mailto:${TICKET_INFO_EMAIL}');
     expect(promote).toContain('mailto:${SITE.email}');
     expect(footer).toContain('/contact#ticket-support');
     for (const source of [contact, promote, footer]) expect(source).not.toMatch(/data-mock|<form/);

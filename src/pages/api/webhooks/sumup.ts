@@ -33,6 +33,7 @@
 import type { APIRoute } from 'astro';
 import { getSumUpVerification } from '@/services/index.ts';
 import { PaymentConfigurationError } from '@/services/payments/sumup/types.ts';
+import { isCheckoutEnabled } from '@/services/checkout-switch.ts';
 
 /** SumUp asks for "a valid, empty response with any 2xx status code". */
 function acknowledge(): Response {
@@ -57,6 +58,14 @@ function note(event: string, detail?: Record<string, string>): void {
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  if (!isCheckoutEnabled()) {
+    // AMPED-R1 switch off: nothing this notification could describe exists,
+    // and nothing a retry would deliver could ever verify - verification is
+    // structurally impossible while the switch is off. Acknowledge so SumUp
+    // stops retrying, with the same empty body the route always uses.
+    note('checkout-disabled');
+    return acknowledge();
+  }
   let body: unknown;
   try {
     body = await request.json();

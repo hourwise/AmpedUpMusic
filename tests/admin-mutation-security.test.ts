@@ -352,7 +352,10 @@ describe('AMPED-CF-00A pre-staging hygiene', () => {
 
     it('uses provisioned inbound addresses', () => {
       expect(site).toContain("email: 'hello@ampedupmusicpromo.co.uk'");
-      expect(site).toContain("ticketsEmail: 'tickets@ampedupmusicpromo.co.uk'");
+      // AMPED-R1: the ticket address exists exactly once in src, as the
+      // TICKET_INFO_EMAIL constant that SITE.ticketsEmail is wired from.
+      expect(site).toContain("TICKET_INFO_EMAIL = 'tickets@ampedupmusicpromo.co.uk'");
+      expect(site).toContain('ticketsEmail: TICKET_INFO_EMAIL');
     });
 
     it('never tells a customer to write to the unregistered domain', () => {

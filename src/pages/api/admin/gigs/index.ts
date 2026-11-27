@@ -9,6 +9,7 @@ import type { APIRoute } from 'astro';
 import { getAdminGigMutations } from '@/services/index.ts';
 import { parseGigInput } from '@/lib/validation.ts';
 import { fail, fromError, json, operatorFrom, readJson } from './_respond.ts';
+import { isCheckoutEnabled } from '@/services/checkout-switch.ts';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const operator = operatorFrom(locals);
@@ -17,7 +18,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const body = await readJson(request);
   if (!body) return fail(400, 'invalid');
 
-  const parsed = parseGigInput(body);
+  const parsed = parseGigInput(body, { checkoutEnabled: isCheckoutEnabled() });
   if (!parsed.ok) return fail(400, 'invalid', parsed.fields);
 
   try {

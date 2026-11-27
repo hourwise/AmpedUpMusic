@@ -31,7 +31,7 @@ import Section from '@/components/ui/Section.astro';
 import { getServices } from '@/services/index.ts';
 import { breadcrumbJsonLd, musicEventJsonLd } from '@/lib/seo.ts';
 import { paragraphs } from '@/lib/text.ts';
-import { SITE } from '@/lib/site.ts';
+import { SITE, TICKET_INFO_EMAIL } from '@/lib/site.ts';
 import { applyPublicCache, canonicalEventRedirect } from './_rendering.ts';
 
 const { slug } = Astro.params;
@@ -122,6 +122,9 @@ const description = event
             <Callout tone="info" title="Book with the ticket seller">
               <p>The seller handles payment, receipts and tickets. For order or refund questions, contact the seller directly.</p>
               <p><Button href={event.externalBookingHref} variant="volt" rel="noopener">Go to the ticket seller</Button></p>
+              <p class="ticket-questions">
+                Ticket questions: <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>
+              </p>
             </Callout>
           </aside>
         )}

@@ -73,6 +73,13 @@ export interface EventView {
   slug: string;
   status: EventStatus;
   ticketingMode: TicketingMode;
+  /**
+   * The mode as SAVED on the gig. It differs from `ticketingMode` only when
+   * the site-level checkout switch (AMPED-R1) is off and the gig is saved as
+   * internal, in which case `ticketingMode` reads `disabled` publicly while
+   * this keeps the saved value for the admin form's explanatory note.
+   */
+  savedTicketingMode?: TicketingMode;
   externalTicketUrl?: string;
   /** Booking link only while this gig is publicly bookable via its seller. */
   externalBookingHref?: string;

@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button.astro';
 import Callout from '@/components/ui/Callout.astro';
 import EmptyState from '@/components/ui/EmptyState.astro';
 import { getServices } from '@/services/index.ts';
+import { TICKET_INFO_EMAIL } from '@/lib/site.ts';
 import { breadcrumbJsonLd } from '@/lib/seo.ts';
 import { machineDate } from '@/lib/dates.ts';
 import { AGE_RESTRICTION_SHORT } from '@/lib/text.ts';
@@ -114,6 +115,10 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
         </p>
       </Callout>
     </div>}
+
+    <p class="tickets-contact">
+      Ticket questions: <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>
+    </p>
   </div>
 </SiteLayout>
 
@@ -127,6 +132,14 @@ const hasInternalTickets = events.some((event) => event.ticketingMode === 'inter
   .tickets-rows {
     display: grid;
     gap: var(--s-3);
+  }
+
+  .tickets-contact {
+    color: var(--ink-2, inherit);
+  }
+
+  .tickets-contact a {
+    color: var(--volt);
   }
 
   .trow {

@@ -6,6 +6,16 @@
  * A route added to the site without appearing here will fail tests/routes.test.ts.
  */
 
+/**
+ * The ONE ticket-info address (AMPED-R1). Every public "Ticket questions:"
+ * link - gig pages, Contact, the Tickets page, the footer and the ticket
+ * confirmation email's reply-to contact - resolves through this constant,
+ * so changing where ticket questions go is a one-line edit here. The owner's
+ * plan is to point it at a mailbox of their choosing later; nothing else
+ * needs to move when that day comes.
+ */
+export const TICKET_INFO_EMAIL = 'tickets@ampedupmusicpromo.co.uk';
+
 export const SITE = {
   name: 'Amped Up Music Promotions',
   shortName: 'Amped Up',
@@ -14,7 +24,7 @@ export const SITE = {
   description:
     'Amped Up Music Promotions puts on independent live music across the North West. Gig listings, tickets and everything you need for the night.',
   email: 'hello@ampedupmusicpromo.co.uk',
-  ticketsEmail: 'tickets@ampedupmusicpromo.co.uk',
+  ticketsEmail: TICKET_INFO_EMAIL,
   locale: 'en-GB',
   region: 'North West England',
   social: {
