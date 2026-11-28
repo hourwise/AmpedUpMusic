@@ -1,0 +1,35 @@
+# PCGsoft portfolio manifest — proposal data only.
+#
+# This file proposes project-owned metadata for the PCGsoft portfolio. It grants
+# nothing and publishes nothing: the canonical, human-approved record for this
+# project lives in PCGsoft's own site repository, and no field here overrides
+# it. Review it at milestones, releases and material capability or status
+# changes, never for routine commits.
+#
+# Safe YAML subset only (the site's parser rejects anchors, tags, aliases and
+# multi-line values), schema version 2, at most 24 KB, and never a hostname, IP
+# address, path, username, credential, private repository detail, task content,
+# log or dashboard URL. Drafted 2026-11-28 from this repository and the
+# canonical record; nothing here has been applied to that record.
+schemaVersion: 2
+project:
+  slug: amped-up-music-promotions
+  name: Amped Up Music Promotions
+  category: web-client
+  status: live
+  statusLabel: Live
+  summary: "The public website and back-office system for a live-music promoter, so gig listings, artists, venues and event records are kept in one place and shown to the people who want to come along. The site is live; online ticket checkout is not open yet."
+  parentProject: null
+  relatedProjects: []
+  lastReviewed: 2026-11-28
+repository:
+  role: primary
+web:
+  state: live
+  urls:
+    - https://ampedupmusicpromo.co.uk/
+publication:
+  eligible: false
+  notes: Requires explicit PCGsoft review.
+activity:
+  enabled: false
