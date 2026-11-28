@@ -18,7 +18,7 @@ project:
   category: web-client
   status: live
   statusLabel: Live
-  summary: "The public website and back-office system for a live-music promoter, so gig listings, artists, venues and event records are kept in one place and shown to the people who want to come along. The site is live; online ticket checkout is not open yet."
+  summary: "The public website and back-office system for a live-music promoter, so gig listings, artists, venues and event records stay in one place and reach the people who want to come along. It is live online; ticketing is not open yet."
   parentProject: null
   relatedProjects: []
   lastReviewed: 2026-11-28
