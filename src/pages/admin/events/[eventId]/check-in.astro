@@ -317,25 +317,30 @@ if (!event) Astro.response.status = 404;
     function renderSearchOrders(orders: DoorSearchOrder[]): void {
       if (!lookupResults || !lookupMessage) return;
       lookupMessage.textContent = orders.length
-        ? `${orders.length} paid order(s) for this gig. Check the name before admitting anyone.`
-        : 'No paid orders for this gig match that name or email.';
+        ? `${orders.length} order(s) for this gig. Check the name before admitting anyone.`
+        : 'No orders for this gig match that name or email.';
       const list = document.createElement('ul');
       for (const order of orders) {
         const row = document.createElement('li');
         const head = document.createElement('p');
         head.className = 'order-head';
-        head.textContent = `${order.customerName} · ${order.customerEmail} · ${order.ticketCount} ticket(s) · order ${order.orderReference}`;
+        const refunded = order.orderStatus === 'refunded';
+        head.textContent = `${order.customerName} · ${order.customerEmail} · ${order.ticketCount} ticket(s) · order ${order.orderReference}`
+          + (refunded ? ' · REFUNDED – NOT VALID' : '');
+        if (refunded) head.classList.add('order-refunded');
         row.appendChild(head);
         const tickets = document.createElement('ul');
         for (const ticket of order.tickets) {
           const item = document.createElement('li');
           const label = document.createElement('p');
-          const state = ticket.eligibility === 'already_checked_in' && ticket.checkedInAt
-            ? `Used ${ticket.checkedInAt}`
-            : searchTicketCopy[ticket.eligibility];
+          const state = refunded
+            ? 'Refunded – do not admit'
+            : ticket.eligibility === 'already_checked_in' && ticket.checkedInAt
+              ? `Used ${ticket.checkedInAt}`
+              : searchTicketCopy[ticket.eligibility];
           label.textContent = `${ticket.reference} · ${ticket.ticketType} · ${state}`;
           item.appendChild(label);
-          if (ticket.eligibility === 'issued') item.appendChild(admitButton(ticket, label));
+          if (!refunded && ticket.eligibility === 'issued') item.appendChild(admitButton(ticket, label));
           tickets.appendChild(item);
         }
         row.appendChild(tickets);
@@ -410,6 +415,7 @@ if (!event) Astro.response.status = 404;
   .lookup ul ul { margin-inline-start: var(--s-4); }
   .lookup li { margin-block: var(--s-3); display: grid; gap: var(--s-2); }
   .order-head { font-weight: 700; overflow-wrap: anywhere; }
+  .order-head.order-refunded { color: var(--stop); }
   .admit-button { justify-self: start; min-height: 3.25rem; padding-inline: var(--s-4); border: 0; border-radius: var(--r); background: var(--go); color: #06230f; font-weight: 700; font-size: var(--step-0); }
   .admit-button:disabled { opacity: 0.5; }
 

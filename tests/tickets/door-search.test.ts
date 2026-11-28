@@ -138,7 +138,7 @@ describe('AMP-R4 door name/email search', () => {
     expect(onThatGig.map((entry) => entry.orderReference)).toEqual([there.reference]);
   });
 
-  it('surfaces partially_refunded orders for manual review; refunded and unpaid stay out', async () => {
+  it('surfaces partially_refunded orders for manual review and refunded ones as not valid; unpaid stays out', async () => {
     // AMP-R5 changed the partial case on purpose: a partially refunded
     // order still holds valid stock, and the door MUST see it — as
     // manual_review_required, the same verdict the scanner gives.
@@ -158,10 +158,18 @@ describe('AMP-R4 door name/email search', () => {
     });
     const results = await search('gonehome');
     const refs = results.map((entry) => entry.orderReference);
-    expect(refs).not.toContain(refunded.reference);
+    // Fully refunded orders are shown so the door sees why, never admittable.
+    expect(refs).toContain(refunded.reference);
+    const refundedOrder = results.find((entry) => entry.orderReference === refunded.reference)!;
+    expect(refundedOrder.orderStatus).toBe('refunded');
+    expect(refundedOrder.tickets).toHaveLength(2);
+    for (const ticket of refundedOrder.tickets) {
+      expect(ticket.eligibility).toBe('not_eligible');
+    }
     expect(refs).toContain(partial.reference);
     expect(refs).not.toContain(pending.reference);
     const partialOrder = results.find((entry) => entry.orderReference === partial.reference)!;
+    expect(partialOrder.orderStatus).toBe('partially_refunded');
     for (const ticket of partialOrder.tickets) {
       expect(ticket.eligibility).toBe('manual_review_required');
     }

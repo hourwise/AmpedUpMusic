@@ -38,9 +38,11 @@ export interface DoorSearchTicket {
   checkedInAt: string | null;
 }
 
-/** AMP-R4: one paid order as the door sees it. */
+/** AMP-R4: one paid (or refunded) order as the door sees it. */
 export interface DoorSearchOrder {
   orderReference: string;
+  /** `refunded` orders are shown so the door can say why, never admitted. */
+  orderStatus: 'paid' | 'partially_refunded' | 'refunded';
   customerName: string;
   customerEmail: string;
   ticketCount: number;
@@ -150,7 +152,9 @@ export function createD1TicketCheckIn(
    * parameter, so no SQL wildcard can leak in. Bounded by design: this
    * gig only, orders that hold valid stock only (`paid` and
    * `partially_refunded` — the latter's tickets surface as
-   * `manual_review_required`, exactly as at the scanner), at most 20
+   * `manual_review_required`, exactly as at the scanner), plus fully
+   * `refunded` orders so the door sees "refunded" rather than "no match"
+   * (their tickets are always `not_eligible`), at most 20
    * matched orders scanned out of at most 500 of this gig's orders, and
    * contains — never a scan of the whole orders table.
    *
@@ -167,7 +171,7 @@ export function createD1TicketCheckIn(
     const candidates = await db.prepare(`
       select o.id, o.customer_name, o.customer_email
       from orders o
-      where o.event_id = ?1 and o.status in ('paid', 'partially_refunded')
+      where o.event_id = ?1 and o.status in ('paid', 'partially_refunded', 'refunded')
       order by o.created_at, o.id
       limit 500
     `).bind(eventId).all<{ id: string; customer_name: string; customer_email: string }>();
@@ -210,6 +214,7 @@ export function createD1TicketCheckIn(
       if (!order) {
         order = {
           orderReference: row.order_reference,
+          orderStatus: row.order_status as DoorSearchOrder['orderStatus'],
           customerName: row.customer_name,
           customerEmail: row.customer_email,
           ticketCount: 0,
