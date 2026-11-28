@@ -142,6 +142,23 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
                 {row.order.status === 'paid' && row.tickets.map((ticket) => (
                   <a class="block" href={`/admin/tickets/${ticket.id}`}>View {ticket.reference} QR</a>
                 ))}
+                {showRefundRecorder && row.order.status === 'paid' && (
+                  <details>
+                    <summary>Resend tickets to&hellip;</summary>
+                    <form method="post" class="resend-form" data-resend-order={row.order.id}>
+                      <p>
+                        Sends the existing tickets (same references and QR codes) to a corrected
+                        address. Current address on file:
+                        <span class="dim block">{row.order.customerEmail}</span>
+                      </p>
+                      <label>Send tickets to this email
+                        <input type="email" name="email" maxlength="320" placeholder="corrected@example.com" required />
+                      </label>
+                      <button type="submit">Resend tickets</button>
+                      <p data-resend-result role="status"></p>
+                    </form>
+                  </details>
+                )}
               </td>
               <td class="num">{row.totalLabel}</td>
               <td>
@@ -186,6 +203,37 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
 </AdminLayout>
 
 <script>
+  document.querySelectorAll<HTMLFormElement>('[data-resend-order]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = form.querySelector('[data-resend-result]');
+      const button = form.querySelector('button');
+      if (!message || !button || button.disabled) return;
+      const fields = new FormData(form);
+      const email = String(fields.get('email') ?? '').trim();
+      if (!email) return;
+      if (!window.confirm(`Queue the ticket email to ${email}? This corrects the address on the order.`)) return;
+      button.disabled = true;
+      try {
+        const response = await fetch(`/api/admin/orders/${encodeURIComponent(form.dataset.resendOrder ?? '')}/resend-tickets`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        if (response.ok) {
+          message.textContent = 'Queued for sending. Reload to see the corrected address on the order.';
+          form.reset();
+        } else {
+          message.textContent = 'Could not queue the resend. Check the address and that this order is paid.';
+        }
+      } catch {
+        message.textContent = 'Could not confirm the request. Check this order before trying again.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+
   document.querySelectorAll<HTMLFormElement>('[data-refund-order]').forEach((form) => {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -223,6 +271,8 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
 <style>
   .refund-form { display: grid; gap: var(--s-2); min-width: 12rem; }
   .refund-form input:not([type="checkbox"]) { display: block; width: 100%; }
+  .resend-form { display: grid; gap: var(--s-2); min-width: 12rem; }
+  .resend-form input[type="email"] { display: block; width: 100%; }
   .order-filter {
     display: grid;
     gap: var(--s-3);

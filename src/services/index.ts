@@ -68,6 +68,7 @@ import { createTicketTokenService, type TicketTokenService } from './tickets/tok
 import { createD1TicketCheckIn } from './tickets/check-in.ts';
 import { renderTicketQrSvg } from './tickets/qr.ts';
 import { createD1EmailDeliveries, type EmailDeliveryService } from './email/deliveries.ts';
+import { createD1TicketResend, type TicketResendService } from './email/resend-tickets.ts';
 import { createEmailDeliveryPass, type EmailDeliveryPass } from './email/runner.ts';
 import {
   resolveEmailTransport,
@@ -494,6 +495,12 @@ export const canRecordRefunds = (email: string | undefined) => refundOperatorAll
 export function getRefundRecording() {
   if (!database) throw new Error('The D1 binding "DB" is not available for refund recording.');
   return createD1RefundRecording(database);
+}
+
+/** Operator-initiated ticket resend to a corrected address (AMPED-R5). */
+export function getTicketResend(): TicketResendService {
+  if (!database) throw new Error('The D1 binding "DB" is not available for ticket resends.');
+  return createD1TicketResend(database);
 }
 
 /** Checkout status reads local settlement without needing a provider credential. */
