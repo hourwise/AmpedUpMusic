@@ -284,11 +284,16 @@ describe('AMPED-CF-00A admin mutation origin defence', () => {
   describe('wiring', () => {
     it('runs in middleware, after identity and before any handler', () => {
       const source = readFileSync(join(root, 'src', 'middleware.ts'), 'utf8');
-      const identity = source.indexOf("if (decision.action !== 'allow') return accessDeniedResponse();");
+      // Matched loosely so AMP-R3's header wrapping (applySecurityHeaders)
+      // is allowed around the responses; the ORDER assertions are the point.
+      const identity = source.search(
+        /if \(decision\.action !== 'allow'\).*accessDeniedResponse\(\)/,
+      );
       const guard = source.indexOf('guardAdminMutation(context.request)');
-      // The FIRST `return next()` is the public-path passthrough at the top;
-      // the admin one is last.
-      const proceed = source.lastIndexOf('return next();');
+      // The FIRST `next()` is the public-path passthrough at the top;
+      // the admin one is last. Matched loosely so AMP-R3's header wrapping
+      // (applySecurityHeaders) around the returns does not confuse it.
+      const proceed = source.lastIndexOf('next()');
 
       expect(identity).toBeGreaterThan(-1);
       expect(guard).toBeGreaterThan(identity);

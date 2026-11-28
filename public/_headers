@@ -1,0 +1,13 @@
+# AMP-R3 security headers for the static/prerendered layer.
+#
+# Values must stay identical to SECURITY_HEADERS in src/lib/security-headers.ts;
+# tests/security-headers.test.ts parses this file and compares, so the two
+# cannot drift. The Astro Cloudflare adapter merges its `/_astro/*`
+# Cache-Control rule into the built dist/client/_headers alongside this rule.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'

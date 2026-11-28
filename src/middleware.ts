@@ -21,9 +21,17 @@
  * this?"; it cannot answer "did they mean to send this?". Every admin
  * credential here is ambient, so a state-changing request is additionally
  * required to prove it came from this origin. See `guardAdminMutation`.
+ *
+ * AMP-R3 adds the response half: every response leaving this middleware -
+ * public pass-through, Access denial, cross-site refusal and verified admin
+ * page alike - carries the shared security headers. The Access logic and its
+ * order are untouched; headers are applied to whatever response each branch
+ * produces, and any header a handler already set is kept (see
+ * `applySecurityHeaders`).
  */
 
 import { defineMiddleware } from 'astro:middleware';
+import { applySecurityHeaders } from '@/lib/security-headers.ts';
 import {
   accessDeniedResponse,
   createAccessVerifier,
@@ -46,7 +54,7 @@ function getVerifier(): Promise<AccessVerifier | null> {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  if (!isProtectedPath(pathname)) return next();
+  if (!isProtectedPath(pathname)) return applySecurityHeaders(await next());
 
   const decision = await evaluateAccess({
     pathname,
@@ -54,7 +62,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     verifier: await getVerifier(),
   });
 
-  if (decision.action !== 'allow') return accessDeniedResponse();
+  if (decision.action !== 'allow') return applySecurityHeaders(accessDeniedResponse());
 
   // AMPED-CF-00A. Identity is established; now check that the BROWSER meant
   // to send this. Access proves who the operator is, not that they intended
@@ -62,9 +70,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // check runs after Access so an unauthenticated caller still gets exactly
   // the refusal it always did, and before `next()` so no handler can run.
   const crossSite = guardAdminMutation(context.request);
-  if (crossSite) return crossSite;
+  if (crossSite) return applySecurityHeaders(crossSite);
 
   // Verified: hand the operator to the admin layout. Verified claims only.
   context.locals.operator = decision.operator;
-  return next();
+  return applySecurityHeaders(await next());
 });
