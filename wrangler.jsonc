@@ -113,7 +113,15 @@
         // Staging keeps Amped Up checkout ON: it is where release 2 must
         // certify SumUp before production is allowed to sell anything.
         "AMPED_CHECKOUT_ENABLED": "true",
-        "SUMUP_WEBHOOK_URL": "https://staging.ampedupmusicpromo.co.uk/api/webhooks/sumup"
+        "SUMUP_WEBHOOK_URL": "https://staging.ampedupmusicpromo.co.uk/api/webhooks/sumup",
+        // Ticket email (CERT-1 step 5). RESEND_API_KEY is a staging secret.
+        // EMAIL_ALLOWED_RECIPIENTS (the approved test inbox) and
+        // REFUND_OPERATOR_EMAILS are staging secrets too: they are personal
+        // addresses and this repository is public. Staging refuses to send
+        // to anyone not on the allow-list.
+        "EMAIL_PROVIDER": "resend",
+        "EMAIL_FROM": "Amped Up Music <tickets@ampedupmusicpromo.co.uk>",
+        "EMAIL_REPLY_TO": "tickets@ampedupmusicpromo.co.uk"
       },
       "triggers": {
         "crons": ["*/5 * * * *"]
