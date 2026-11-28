@@ -66,6 +66,7 @@ import { createD1TicketIssuance, type TicketIssuanceService } from './tickets/is
 import { createD1TicketCredentials, type TicketCredentialService } from './tickets/credentials.ts';
 import { createTicketTokenService, type TicketTokenService } from './tickets/token.ts';
 import { createD1TicketCheckIn } from './tickets/check-in.ts';
+import { createD1GuestList, type GuestListService } from './tickets/guest-list.ts';
 import { renderTicketQrSvg } from './tickets/qr.ts';
 import { createD1EmailDeliveries, type EmailDeliveryService } from './email/deliveries.ts';
 import { createD1TicketResend, type TicketResendService } from './email/resend-tickets.ts';
@@ -470,6 +471,12 @@ export function getTicketTokens(): TicketTokenService {
 export function getTicketCheckIn() {
   if (!database) throw new Error('The D1 binding "DB" is not available for ticket check-in.');
   return createD1TicketCheckIn(database, getTicketTokens());
+}
+
+/** Printable door guest list (AMPED-R5). Read-only; any admin page may use it. */
+export function getGuestList(): GuestListService {
+  if (!database) throw new Error('The D1 binding "DB" is not available for the guest list.');
+  return createD1GuestList(database);
 }
 
 export async function getTicketPresentation(ticketId: string): Promise<{

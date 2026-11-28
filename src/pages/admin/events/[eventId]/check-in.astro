@@ -50,6 +50,8 @@ if (!event) Astro.response.status = 404;
         <p>Check the purchaser’s identity against the order before admitting a ticket manually. Ask the door lead to review refund or connectivity issues.</p>
       </details>
 
+      <a class="guest-list-link" href={`/admin/events/${event.id}/guest-list`}>Printable guest list</a>
+
       <div class="result-screen" data-result-screen role="alert" aria-live="assertive" hidden>
         <div class="result-inner">
           <h2 data-result-title></h2>
@@ -410,6 +412,8 @@ if (!event) Astro.response.status = 404;
   .order-head { font-weight: 700; overflow-wrap: anywhere; }
   .admit-button { justify-self: start; min-height: 3.25rem; padding-inline: var(--s-4); border: 0; border-radius: var(--r); background: var(--go); color: #06230f; font-weight: 700; font-size: var(--step-0); }
   .admit-button:disabled { opacity: 0.5; }
+
+  .guest-list-link { justify-self: start; font-weight: 700; }
 
   .result-screen {
     position: fixed;

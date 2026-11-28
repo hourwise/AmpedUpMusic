@@ -1,0 +1,242 @@
+---
+/**
+ * Printable guest list (AMP-R5).
+ *
+ * The piece of paper for the door: every ticket that is actually valid for
+ * this gig, sorted by the buyer's LAST name — the thing a person shouting a
+ * name over a crowd actually gives you. Designed to be printed: black on
+ * white, ruled table, a tick-box column, and the browser print stylesheet
+ * strips all the screen furniture.
+ *
+ * Emails are deliberately absent. This sheet leaves the venue's control;
+ * it must not double as a mailing list.
+ *
+ * Access: any admin operator (this lives under the standard Access-protected
+ * /admin/** surface — same bar as the check-in page). Always private, never
+ * cacheable.
+ */
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import EmptyState from '@/components/ui/EmptyState.astro';
+import { getGuestList } from '@/services/index.ts';
+import { formatDateTime, formatTime } from '@/lib/dates.ts';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+
+const eventId = Astro.params.eventId ?? '';
+const list = eventId ? await getGuestList().forEvent(eventId) : null;
+if (!list) Astro.response.status = 404;
+
+const unused = list?.rows.filter((row) => row.status === 'unused').length ?? 0;
+---
+
+<AdminLayout
+  title={list ? `Guest list — ${list.event.title}` : 'Gig not found'}
+  back={{ label: 'Check in', href: `/admin/events/${eventId}/check-in` }}
+>
+  {list ? (
+    <div class="guest-list-page" data-guest-list>
+      <div class="toolbar no-print">
+        <p class="summary" role="status">
+          <strong>{list.rows.length}</strong> {list.rows.length === 1 ? 'ticket' : 'tickets'} issued
+          &middot; <strong>{unused}</strong> still unused
+        </p>
+        <button type="button" class="print-button" data-print>Print this list</button>
+        <a class="checkin-link" href={`/admin/events/${eventId}/check-in`}>Back to scanning</a>
+      </div>
+
+      <header class="sheet-head">
+        <h1 class="sheet-title">{list.event.title}</h1>
+        <p class="sheet-meta">
+          {list.event.venueName} &middot; doors {formatTime(list.event.doorsAt)}
+          &middot; printed {formatDateTime(new Date().toISOString())}
+        </p>
+      </header>
+
+      {list.rows.length === 0 ? (
+        <EmptyState
+          title="No tickets to print"
+          body="Nobody has bought a ticket for this gig yet."
+        />
+      ) : (
+        <table class="guest-table">
+          <thead>
+            <tr>
+              <th class="tick" aria-label="Ticked in"></th>
+              <th>Buyer</th>
+              <th>Order</th>
+              <th>Ticket</th>
+              <th>Type</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.rows.map((row) => (
+              <tr class:list={[`status-${row.status}`, row.status === 'refunded' && 'row-refunded']}>
+                <td class="tick"><span class="tick-box" aria-hidden="true"></span></td>
+                <td class="buyer">{row.customerName}</td>
+                <td class="mono">{row.orderReference}</td>
+                <td class="mono">{row.ticketReference}</td>
+                <td>{row.ticketType}</td>
+                <td class="status">
+                  {row.status === 'used' && row.usedAt
+                    ? `Used ${formatTime(row.usedAt)}`
+                    : row.status === 'refunded' ? 'REFUNDED'
+                    : row.status === 'void' ? 'Void'
+                    : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  ) : (
+    <EmptyState
+      title="Gig not found"
+      body="There is no gig with this reference, so there is no guest list to print."
+      actionHref="/admin/door"
+      actionLabel="Back to gigs"
+    />
+  )}
+</AdminLayout>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('[data-print]');
+  button?.addEventListener('click', () => window.print());
+</script>
+
+<style>
+  .guest-list-page {
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-4);
+  }
+
+  .summary {
+    margin: 0;
+  }
+
+  .print-button {
+    border: 1px solid var(--ink-line);
+    background: transparent;
+    color: inherit;
+    padding: var(--s-2) var(--s-4);
+    border-radius: var(--r-2, 0.5rem);
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .checkin-link {
+    margin-inline-start: auto;
+  }
+
+  .sheet-head {
+    display: grid;
+    gap: var(--s-1);
+  }
+
+  .sheet-title {
+    margin: 0;
+    font-size: 1.4rem;
+  }
+
+  .sheet-meta {
+    margin: 0;
+  }
+
+  .guest-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .guest-table th,
+  .guest-table td {
+    border: 1px solid var(--ink-line);
+    padding: var(--s-2);
+    vertical-align: top;
+  }
+
+  .guest-table th.tick,
+  .guest-table td.tick {
+    width: 2.2rem;
+    text-align: center;
+  }
+
+  .tick-box {
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    border: 1px solid currentColor;
+  }
+
+  .mono {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .row-refunded .buyer,
+  .row-refunded .status {
+    text-decoration: line-through;
+  }
+
+  /* The sheet is the product: black on white, ruled, nothing else. Every
+     piece of screen furniture — sidebar, top bar, toolbar, background wash —
+     is stripped. (base.css already flips body to black-on-white in print.) */
+  @media print {
+    @page {
+      margin: 1.2cm;
+    }
+
+    .no-print,
+    :global(.admin-top),
+    :global(.admin-nav),
+    :global(.skip-link) {
+      display: none !important;
+    }
+
+    .guest-list-page {
+      gap: 0.4cm;
+    }
+
+    .sheet-title,
+    .sheet-meta,
+    .summary {
+      color: #000;
+    }
+
+    .guest-table {
+      font-size: 10.5pt;
+      page-break-inside: auto;
+    }
+
+    .guest-table tr {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .guest-table thead {
+      display: table-header-group;
+    }
+
+    .guest-table th,
+    .guest-table td {
+      border: 1px solid #000;
+      color: #000;
+      background: #fff !important;
+      padding: 0.12cm 0.2cm;
+    }
+
+    .tick-box {
+      border: 1.5pt solid #000;
+      width: 0.45cm;
+      height: 0.45cm;
+    }
+  }
+</style>
