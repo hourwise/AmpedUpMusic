@@ -238,12 +238,16 @@ class SumUpRestClient implements SumUpClient {
   private async readCheckoutList(response: Response, reference: string): Promise<SumUpCheckoutPayload[]> {
     const message = 'SumUp did not return a usable checkout list.';
     const parsed = await this.parseJson(response, message);
-    const record = parsed as Record<string, unknown>;
-    const items = Array.isArray(record.items)
-      ? record.items
-      : Array.isArray(record.body)
-        ? record.body
-        : null;
+    // SumUp's API reference documents a bare JSON array for this endpoint;
+    // the `{ items }` / `{ body }` wrappers are accepted defensively.
+    const record = (Array.isArray(parsed) ? {} : parsed) as Record<string, unknown>;
+    const items = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(record.items)
+        ? record.items
+        : Array.isArray(record.body)
+          ? record.body
+          : null;
     if (items === null) throw new SumUpError('protocol', message);
     const checkouts: SumUpCheckoutPayload[] = [];
     for (const item of items) {

@@ -462,6 +462,21 @@ describe('AMPED-R5 interrupted checkout-start recovery', () => {
     expect(h.transport.methods().every((method) => method === 'GET')).toBe(true);
   });
 
+  it('reads the documented bare-array list response (SumUp API reference shape)', async () => {
+    let ref = '';
+    const h = harness({
+      list: (reference) =>
+        reference === ref ? jsonResponse([listItem('chk-r5-bare', reference, 'FAILED', 2000)]) : jsonResponse([]),
+      get: (id) => jsonResponse({ id, status: 'PENDING', transactions: [] }),
+    });
+    const order = await agedOrder(3 * MINUTE, h.service);
+    ref = String((await orderRow(order.orderId))?.reference);
+    const summary = await recoverInterruptedCheckoutStarts(h.deps);
+    expect(summary.found).toBe(1);
+    expect(summary.cancelled).toBe(1);
+    expect((await orderRow(order.orderId))?.status).toBe('cancelled');
+  });
+
   it('cancels when SumUp reports FAILED or EXPIRED, and issues no tickets', async () => {
     const h = harness({
       list: (reference) => {
