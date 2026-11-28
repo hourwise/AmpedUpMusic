@@ -16,6 +16,14 @@
   margin: 0;
 }
 
+/* The `hidden` attribute must always win. Without this, any component rule
+   that sets `display` (grid, flex, block) silently un-hides the element: the
+   door scanner's full-screen result layer stayed visible and swallowed every
+   tap, so the camera could never start (found on a real phone, 2026-11-28). */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
