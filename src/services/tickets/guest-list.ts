@@ -16,6 +16,8 @@
  * Bernard next to "Alex Bernard" and not at the top of the sheet under É.
  */
 
+import { foldAccents } from '@/lib/accents.ts';
+
 export interface GuestListRow {
   customerName: string;
   orderReference: string;
@@ -87,14 +89,7 @@ export function guestListSortKey(name: string): { lastWord: string; name: string
   return { lastWord: foldAccents(lastWord), name: foldAccents(trimmed) };
 }
 
-/** É -> E, ü -> u, ı -> i… then lowercase. Deterministic and total. */
-export function foldAccents(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .normalize('NFC')
-    .toLowerCase();
-}
+export { foldAccents } from '@/lib/accents.ts';
 
 export function createD1GuestList(db: D1Database): GuestListService {
   async function forEvent(eventId: string): Promise<GuestListResult | null> {

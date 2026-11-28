@@ -138,7 +138,10 @@ describe('AMP-R4 door name/email search', () => {
     expect(onThatGig.map((entry) => entry.orderReference)).toEqual([there.reference]);
   });
 
-  it('excludes refunded and unpaid orders even when the name matches', async () => {
+  it('surfaces partially_refunded orders for manual review; refunded and unpaid stay out', async () => {
+    // AMP-R5 changed the partial case on purpose: a partially refunded
+    // order still holds valid stock, and the door MUST see it — as
+    // manual_review_required, the same verdict the scanner gives.
     const refunded = await order({
       eventId: EVENT, ticketTypeId: TYPE,
       name: 'R4 Gonehome One', email: `r4.gone.${serial}@example.invalid`, quantity: 2,
@@ -156,14 +159,52 @@ describe('AMP-R4 door name/email search', () => {
     const results = await search('gonehome');
     const refs = results.map((entry) => entry.orderReference);
     expect(refs).not.toContain(refunded.reference);
-    expect(refs).not.toContain(partial.reference);
+    expect(refs).toContain(partial.reference);
     expect(refs).not.toContain(pending.reference);
+    const partialOrder = results.find((entry) => entry.orderReference === partial.reference)!;
+    for (const ticket of partialOrder.tickets) {
+      expect(ticket.eligibility).toBe('manual_review_required');
+    }
     // Sanity: the filter is the order status, not the search itself.
     const restored = await order({
       eventId: EVENT, ticketTypeId: TYPE,
       name: 'R4 Gonehome Four', email: `r4.gone.${serial + 27000}@example.invalid`,
     });
     expect((await search('gonehome')).map((entry) => entry.orderReference)).toContain(restored.reference);
+  });
+
+  it('matches names and emails accent-insensitively, both directions', async () => {
+    // SQLite's lower() is ASCII-only; the fold happens in JS now, so an
+    // ASCII fragment finds the accented buyer and an accented fragment
+    // finds the ASCII one.
+    const zoe = await order({
+      eventId: EVENT, ticketTypeId: TYPE,
+      name: 'Zoë Fielding', email: `r5.fielding.${serial}@example.invalid`,
+    });
+    expect((await search('zoe fielding')).map((e) => e.orderReference)).toContain(zoe.reference);
+    expect((await search('Zoë FIELDING')).map((e) => e.orderReference)).toContain(zoe.reference);
+
+    const jose = await order({
+      eventId: EVENT, ticketTypeId: TYPE,
+      name: 'Jose Ascii', email: `jose.${serial}@example.invalid`,
+    });
+    // accented fragment -> ASCII email (the query side is folded too)
+    expect((await search('josé')).map((e) => e.orderReference)).toContain(jose.reference);
+    // plain fragment finds it as normal
+    expect((await search('jose.')).map((e) => e.orderReference)).toContain(jose.reference);
+
+    const muller = await order({
+      eventId: EVENT, ticketTypeId: TYPE,
+      name: 'Anna Müller', email: `r5.muller.${serial}@example.invalid`,
+    });
+    expect((await search('muller')).map((e) => e.orderReference)).toContain(muller.reference);
+    // Case-insensitivity of the fold: the fragment arrives already
+    // lowercased from the classifier, the stored name is not.
+    const booth = await order({
+      eventId: EVENT, ticketTypeId: TYPE,
+      name: 'THE BOOTH FAMILY', email: `r5.booth.${serial}@example.invalid`,
+    });
+    expect((await search('booth family')).map((e) => e.orderReference)).toContain(booth.reference);
   });
 
   it('caps results at twenty orders', async () => {

@@ -1,3 +1,4 @@
+import { foldAccents } from '@/lib/accents.ts';
 import type { TicketTokenService } from './token.ts';
 
 export type CheckInResult =
@@ -145,21 +146,45 @@ export function createD1TicketCheckIn(
   /**
    * AMP-R4 — name/email contains-search for groups arriving separately.
    * The query arrives already lowercased and character-checked by
-   * `classifyDoorLookupQuery`; it is only ever a bound parameter to
-   * `instr`, so no LIKE wildcards can leak in. Bounded by design: this
-   * gig only, paid orders only, at most 20 orders, contains (never a
-   * prefix scan of the whole table).
+   * `classifyDoorLookupQuery`, and is only ever used as a bound
+   * parameter, so no SQL wildcard can leak in. Bounded by design: this
+   * gig only, orders that hold valid stock only (`paid` and
+   * `partially_refunded` — the latter's tickets surface as
+   * `manual_review_required`, exactly as at the scanner), at most 20
+   * matched orders scanned out of at most 500 of this gig's orders, and
+   * contains — never a scan of the whole orders table.
+   *
+   * AMP-R5 — matching folds accents on BOTH sides in JavaScript. SQLite's
+   * `lower()` is ASCII-only, so `'zoe'` used to miss "Zoë" and `'jose'`
+   * miss "josé@example.com" — a name a door worker cannot search for is
+   * worse than no search at all. The fold is cheap and the candidate set
+   * is this one gig, so it happens here, not in SQL.
    */
   async function search(eventId: string, query: string): Promise<DoorSearchOrder[]> {
+    const foldedQuery = foldAccents(query);
+    if (!foldedQuery) return []; // nothing a fold survives: match nothing
+
+    const candidates = await db.prepare(`
+      select o.id, o.customer_name, o.customer_email
+      from orders o
+      where o.event_id = ?1 and o.status in ('paid', 'partially_refunded')
+      order by o.created_at, o.id
+      limit 500
+    `).bind(eventId).all<{ id: string; customer_name: string; customer_email: string }>();
+
+    const matchedIds: string[] = [];
+    for (const candidate of candidates.results) {
+      if (
+        foldAccents(candidate.customer_name).includes(foldedQuery) ||
+        foldAccents(candidate.customer_email).includes(foldedQuery)
+      ) {
+        matchedIds.push(candidate.id);
+        if (matchedIds.length >= 20) break;
+      }
+    }
+    if (matchedIds.length === 0) return [];
+
     const rows = await db.prepare(`
-      with matched as (
-        select o.id
-        from orders o
-        where o.event_id = ?1 and o.status = 'paid'
-          and (instr(lower(o.customer_name), ?2) > 0 or instr(lower(o.customer_email), ?2) > 0)
-        order by o.created_at, o.id
-        limit 20
-      )
       select t.reference, t.event_id, t.status, t.checked_in_at, o.status as order_status,
              e.status as event_status, o.reference as order_reference, o.customer_name,
              o.customer_email, coalesce(oi.ticket_type_name, tt.name) as ticket_type_name
@@ -168,9 +193,9 @@ export function createD1TicketCheckIn(
       join events e on e.id = t.event_id
       left join order_items oi on oi.id = t.order_item_id
       join ticket_types tt on tt.id = t.ticket_type_id
-      where t.order_id in (select id from matched)
+      where t.order_id in (${matchedIds.map(() => '?').join(', ')})
       order by o.created_at, o.reference, t.reference
-    `).bind(eventId, query).all<TicketAdmissionRow & {
+    `).bind(...matchedIds).all<TicketAdmissionRow & {
       reference: string;
       order_reference: string;
       customer_name: string;
