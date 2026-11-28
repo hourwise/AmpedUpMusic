@@ -1,14 +1,11 @@
 ---
 /**
- * Privacy notice.
- *
- * Draft wording that describes what the system genuinely does - which is a
- * short list, because the architecture deliberately stores very little. Must
- * be reviewed before launch (AMPED-11).
+ * Privacy notice: owner-approved boilerplate for release 1 (2026-11-28).
+ * Describes what the system and the business actually do. Update it when
+ * Amped Up's own checkout or the mailing list is switched on (release 2).
  */
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import PageHeader from '@/components/site/PageHeader.astro';
-import Callout from '@/components/ui/Callout.astro';
 import { SITE } from '@/lib/site.ts';
 
 export const prerender = true;
@@ -27,9 +24,7 @@ export const prerender = true;
   />
 
   <div class="container privacy">
-    <Callout tone="warn" label="Draft" title="Placeholder wording">
-      <p>This notice describes the intended system and must be reviewed before launch.</p>
-    </Callout>
+    <p class="updated">Last updated 28 November 2026.</p>
 
     <div class="prose">
       <h2>Who we are</h2>
@@ -42,23 +37,26 @@ export const prerender = true;
       <h3>When you book a ticket</h3>
       <p>
         Ticket booking happens on the website of the ticketing provider we use for that gig. The
-        provider collects your name, email and payment details under their own privacy notice, and
-        any provider fees are shown before you pay. This site takes no payments, and we do not
-        receive or store card numbers for those bookings.
+        provider collects your name, email and payment details under their own privacy notice. This
+        site takes no payments, and we never receive or store card numbers.
       </p>
-      <!-- [OWNER TO CONFIRM: what booking details the provider passes on for the door, if any] -->
+      <p>
+        The provider shares your name, email and order details with us as the organiser. We use them
+        to contact you about the gig (for example if it is moved or cancelled), to answer your ticket
+        questions and refund requests, and to check tickets at the door.
+      </p>
+      <p>Legal basis: performance of a contract - you bought a ticket for our gig.</p>
 
       <h3>When you contact us</h3>
       <p>We use the information in your email to respond to your enquiry.</p>
-      <p>Legal basis: performance of a contract - we need your details to answer you properly.</p>
+      <p>Legal basis: legitimate interests - answering the people who write to us.</p>
 
       <h3>When you come to a gig</h3>
       <p>
-        Admission is from the ticket the booking provider issued for that gig. Any record made at
-        the door notes that a ticket was admitted and when; it does not add anything about you
-        beyond what the provider already holds.
+        We check the ticket the booking provider issued, using the provider’s scanning tools or its
+        guest list. That record shows that a ticket was used and when; we do not add anything else
+        about you.
       </p>
-      <!-- [OWNER TO CONFIRM: how door admission is recorded for each gig] -->
 
       <h2>What we do not do</h2>
       <ul>
@@ -72,19 +70,25 @@ export const prerender = true;
 
       <h2>Who processes data for us</h2>
       <ul>
-        <li>Cloudflare for hosting, database and file storage.</li>
+        <li>Cloudflare for hosting, database, file storage and receiving our email.</li>
+        <li>Google (Gmail) and Resend for reading and sending our email.</li>
         <li>
           The ticketing provider for each gig, who handle your booking and payment under their own
           privacy notice.
         </li>
       </ul>
 
+      <p>
+        Some of these providers may process data outside the UK. Where they do, they use the
+        safeguards UK data protection law requires, such as the UK’s approved contract clauses.
+      </p>
+
       <h2>How long we keep it</h2>
       <ul>
         <li>Enquiries: two years.</li>
         <li>
-          We do not hold booking or payment records for tickets booked through a provider - those
-          stay with the provider.
+          Booking details the provider shares with us: until 12 months after the gig, then deleted.
+          The provider keeps its own records under its own privacy notice.
         </li>
       </ul>
 
@@ -101,16 +105,19 @@ export const prerender = true;
 
       <h2>Cookies</h2>
       <p>
-        This site sets no cookies and runs no analytics or advertising scripts. The only browser
-        storage our own code uses is session storage during on-site checkout, and that checkout is
-        switched off at the moment. If it is switched on, session storage remembers your checkout
-        attempt while you move between the gig page, the payment page and the payment status page.
+        We set no cookies of our own and run no analytics or advertising scripts. Cloudflare, our
+        host, may set a strictly necessary security cookie to protect the site from abuse.
       </p>
     </div>
   </div>
 </SiteLayout>
 
 <style>
+  .updated {
+    color: var(--text-muted);
+    font-size: 0.9em;
+  }
+
   .privacy {
     display: grid;
     gap: var(--s-6);

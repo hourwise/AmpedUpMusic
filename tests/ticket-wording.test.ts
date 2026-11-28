@@ -4,7 +4,7 @@
  * The owner's rule: Amped Up Music Promotions sells every ticket and an
  * external service is only the ticketing PROVIDER. These source checks keep
  * that from rotting back into "contact the seller" copy, and keep the
- * un-agreed refund policy marked as a placeholder instead of a promise.
+ * owner-approved refund policy (2026-11-28) instead of a placeholder.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -75,10 +75,13 @@ describe('ticket terms are release 1 wording', () => {
     expect(terms).toContain('TICKET_INFO_EMAIL');
   });
 
-  it('marks the refund policy as the owner’s open decision', () => {
-    expect(terms).toContain('[OWNER TO CONFIRM: refund policy]');
-    // No invented promises next to the placeholder.
-    expect(terms).not.toMatch(/non-refundable|full refund|refund automatically/i);
+  it('states the owner-approved refund policy with no draft markers left', () => {
+    expect(terms).not.toMatch(/OWNER TO CONFIRM|Not yet agreed|Release 1 draft/i);
+    expect(terms).toMatch(/If we cancel a gig/);
+    expect(terms).toMatch(/money back in full, including the platform’s booking fee/);
+    expect(terms).toMatch(/If a gig is postponed or moved/);
+    expect(terms).toMatch(/within 14 days of our announcement/);
+    expect(terms).toMatch(/14-day cancellation right for online purchases does\s+not apply/);
   });
 
   it('does not describe Amped Up tickets that release 1 cannot issue', () => {

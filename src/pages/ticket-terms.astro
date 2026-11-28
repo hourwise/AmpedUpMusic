@@ -8,9 +8,10 @@
  * payment and issues the ticket. The provider is not the seller and customer
  * questions never go to it.
  *
- * The refund policy is the owner's commercial decision, so it is a marked
- * placeholder rather than invented wording, and nothing here may be published
- * to customers until the owner confirms it (AMPED-11).
+ * Refund policy: owner-approved boilerplate (2026-11-28). Full refund including
+ * booking fees if we cancel; ticket valid or refundable on request if a gig is
+ * moved; otherwise no refunds (the 14-day cooling-off right does not apply to
+ * dated leisure events), but tickets can be passed on at face value.
  *
  * Amped Up's own checkout — our reservations, our QR tickets, our confirmation
  * emails — is switched off site-wide in release 1 (`AMPED_CHECKOUT_ENABLED`),
@@ -19,7 +20,6 @@
  */
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import PageHeader from '@/components/site/PageHeader.astro';
-import Callout from '@/components/ui/Callout.astro';
 import { SITE, TICKET_INFO_EMAIL } from '@/lib/site.ts';
 
 export const prerender = true;
@@ -38,13 +38,7 @@ export const prerender = true;
   />
 
   <div class="container terms">
-    <Callout tone="warn" label="Release 1 draft" title="Owner to confirm before launch">
-      <p>
-        These terms describe how release 1 sells tickets. The refund policy is still the
-        owner’s decision and is marked below as a placeholder. <strong>Review the marked
-        section before this page is shared with customers.</strong>
-      </p>
-    </Callout>
+    <p class="updated">Last updated 28 November 2026.</p>
 
     <div class="prose">
       <h2>1. Who you are buying from</h2>
@@ -118,21 +112,30 @@ export const prerender = true;
       </p>
 
       <h2>8. Refunds, changes and cancellations</h2>
-      <Callout tone="warn" label="[OWNER TO CONFIRM: refund policy]" title="Not yet agreed">
-        <p>
-          The refund policy for tickets sold through a booking platform has not been decided, so no
-          promise is made here yet. Nothing in this section should be published to customers until
-          the owner confirms it. It needs to state, at minimum: whether tickets are refundable at
-          all; the deadline and the fee, if any, for a refund requested by a buyer; what happens on
-          cancellation, postponement and a venue move; whether tickets can be transferred or returned
-          to the platform for resale; and who pays the platform’s fees back when a refund is due.
-        </p>
-        <p>
-          What is already settled: every refund request comes to {SITE.name} at
-          <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>, not to the platform’s
-          general helpline, and we handle it with the platform for you.
-        </p>
-      </Callout>
+      <p>
+        All refund requests come to {SITE.name} at
+        <a href={`mailto:${TICKET_INFO_EMAIL}`}>{TICKET_INFO_EMAIL}</a>, not to the booking
+        platform’s general helpline. Tell us the gig, the date and the platform’s order reference, and
+        we arrange the refund with the platform for you. Refunds go back to the card or account you
+        paid with.
+      </p>
+      <h3>If we cancel a gig</h3>
+      <p>
+        You get your money back in full, including the platform’s booking fee. You do not need to do
+        anything: we start the refund, normally within 14 days of the cancellation.
+      </p>
+      <h3>If a gig is postponed or moved</h3>
+      <p>
+        Your ticket stays valid for the new date or venue. If you cannot make the new arrangement,
+        email us within 14 days of our announcement and we will refund you in full, including the
+        booking fee.
+      </p>
+      <h3>If you can no longer go</h3>
+      <p>
+        Otherwise we cannot offer refunds if you change your mind or cannot attend. Because tickets
+        are for an event on a specific date, the 14-day cancellation right for online purchases does
+        not apply. You can pass your ticket on to someone else instead (see section 9).
+      </p>
 
       <h2>9. Transfer and resale</h2>
       <p>
@@ -142,9 +145,9 @@ export const prerender = true;
 
       <h2>10. Your data</h2>
       <p>
-        The booking platform takes your payment details and never passes the card data to us, and it
-        holds your booking record. We receive what we need to run the gig and let you in, and we keep
-        order records so we can answer your questions. See our <a href="/privacy">privacy notice</a>.
+        The booking platform takes your payment details and never passes the card data to us. It
+        shares your name, email and order details with us as the organiser, so we can contact you
+        about the gig, answer your questions and check tickets at the door. See our <a href="/privacy">privacy notice</a>.
       </p>
 
       <h2>11. Access</h2>
@@ -170,6 +173,11 @@ export const prerender = true;
 </SiteLayout>
 
 <style>
+  .updated {
+    color: var(--text-muted);
+    font-size: 0.9em;
+  }
+
   .terms {
     display: grid;
     gap: var(--s-6);

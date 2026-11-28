@@ -28,7 +28,7 @@ const venues = await getServices().venues.list();
     intro={`Independent live music promotion across ${SITE.region}. Two of us, four regular rooms, and a diary that fills up on Friday and Saturday nights.`}
     trail={[{ label: 'Home', href: '/' }]}
   />
-  <!-- [OWNER TO CONFIRM: "two of us" and "four regular rooms" - people and room count] -->
+  {/* [OWNER TO CONFIRM: "two of us" and "four regular rooms" - people and room count] */}
 
   <div class="container about-body">
     <div class="prose">
@@ -40,13 +40,13 @@ const venues = await getServices().venues.list();
       </p>
 
       <h2>How we work</h2>
-      <!-- [OWNER TO CONFIRM: the ticketing providers you actually use per gig] -->
+      {/* [OWNER TO CONFIRM: the ticketing providers you actually use per gig] */}
       <p>
         We book the band, hire the room, sort the PA, print the posters, sell the tickets and stand
         on the door. We sell tickets for our own gigs. Bookings are handled by a ticketing provider
         we choose for each event, and any provider fees are shown before you pay.
       </p>
-      <!-- [OWNER TO CONFIRM: galleries go up within a week of each gig] -->
+      {/* [OWNER TO CONFIRM: galleries go up within a week of each gig] */}
       <p>
         Every gig is photographed by <a href={SITE.photographyPartner.url} rel="noopener">
           {SITE.photographyPartner.name}</a
@@ -62,7 +62,7 @@ const venues = await getServices().venues.list();
       </p>
 
       <h2>Accessibility</h2>
-      <!-- [OWNER TO CONFIRM: step-free claims, viewing positions, free personal assistant tickets] -->
+      {/* [OWNER TO CONFIRM: step-free claims, viewing positions, free personal assistant tickets] */}
       <p>
         We are honest about the rooms we use. One of them is down twelve steps with no lift, and we
         say so on the page rather than burying it. Where a venue is step-free we say that too, and
