@@ -171,25 +171,27 @@
       ],
       "vars": {
         "AMPED_ENV": "production",
-        // Release 1 sells nothing through Amped Up: the switch is off.
-        // The code also defaults to off in production when this var is
-        // missing (fail-closed), so this line is intent, not the safety.
-        "AMPED_CHECKOUT_ENABLED": "false"
+        // Release 2 (2026-11-28, owner approved after CERT-1 on staging):
+        // Amped Up's own SumUp checkout is ON. The code still defaults to
+        // off in production when this var is missing (fail-closed).
+        "AMPED_CHECKOUT_ENABLED": "true",
+        "SUMUP_WEBHOOK_URL": "https://ampedupmusicpromo.co.uk/api/webhooks/sumup",
+        // Ticket email. RESEND_API_KEY, SUMUP_API_KEY, SUMUP_MERCHANT_CODE,
+        // TICKET_TOKEN_SECRET and REFUND_OPERATOR_EMAILS are production
+        // secrets (personal addresses stay out of this public repository).
+        // No recipient allow-list here: production sends to every buyer.
+        "EMAIL_PROVIDER": "resend",
+        "EMAIL_FROM": "Amped Up Music <tickets@ampedupmusicpromo.co.uk>",
+        "EMAIL_REPLY_TO": "tickets@ampedupmusicpromo.co.uk"
         // Cloudflare Access origin verification (non-secret) - set these
         // two after creating the production Access application:
         // "CF_ACCESS_TEAM_DOMAIN": "https://<team-name>.cloudflareaccess.com",
         // "CF_ACCESS_AUD": "<application-audience-tag>"
       },
-      // NO cron in release 1, deliberately. The scheduled task only does
-      // payment reconciliation, reservation expiry, payment-discrepancy
-      // detection and ticket/email recovery work. None of it exists in this
-      // environment: checkout is switched off, there are no SumUp
-      // credentials and no email transport, and every payment pass already
-      // skips itself when unconfigured. An explicit empty list is required:
-      // omitting `triggers` here would INHERIT the top-level five-minute
-      // cron (see the staging note above). Revisit in release 2, when
-      // production checkout turns cron on together with the secrets.
-      "triggers": { "crons": [] },
+      // Release 2: the five-minute pass runs payment reconciliation,
+      // reservation expiry, stuck-checkout recovery and the email outbox.
+      // Keep it explicit: omitting `triggers` inherits the top-level cron.
+      "triggers": { "crons": ["*/5 * * * *"] },
 
       // Production has its OWN D1 and R2, mirroring the staging shape.
       // A database id is configuration, not a secret; the resources
