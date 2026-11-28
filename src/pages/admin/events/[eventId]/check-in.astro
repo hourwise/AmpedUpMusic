@@ -414,10 +414,12 @@ if (!event) Astro.response.status = 404;
   .lookup summary { min-height: 3rem; font-weight: 700; }
   .lookup ul ul { margin-inline-start: var(--s-4); }
   .lookup li { margin-block: var(--s-3); display: grid; gap: var(--s-2); }
-  .order-head { font-weight: 700; overflow-wrap: anywhere; }
-  .order-head.order-refunded { color: var(--stop); }
-  .admit-button { justify-self: start; min-height: 3.25rem; padding-inline: var(--s-4); border: 0; border-radius: var(--r); background: var(--go); color: #06230f; font-weight: 700; font-size: var(--step-0); }
-  .admit-button:disabled { opacity: 0.5; }
+  /* Search results are built by the script below, so they carry no Astro
+     scope attribute: reach them through the scoped results container. */
+  [data-lookup-results] :global(.order-head) { font-weight: 700; overflow-wrap: anywhere; }
+  [data-lookup-results] :global(.order-head.order-refunded) { color: var(--stop); }
+  [data-lookup-results] :global(.admit-button) { justify-self: start; min-height: 3.25rem; padding-inline: var(--s-4); border: 0; border-radius: var(--r); background: var(--go); color: #06230f; font-weight: 700; font-size: var(--step-0); }
+  [data-lookup-results] :global(.admit-button:disabled) { opacity: 0.5; }
 
   .guest-list-link { justify-self: start; font-weight: 700; }
 
