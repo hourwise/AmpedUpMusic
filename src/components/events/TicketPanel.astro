@@ -408,6 +408,10 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
   .tickets-list {
     display: grid;
     gap: var(--s-2);
+    /* The three-column row is chosen by the panel's own width, not the
+       viewport: on desktop the panel is a narrow sidebar, and a viewport
+       query squeezed the ticket name to one word per line. */
+    container: tickets / inline-size;
   }
 
   .ticket {
@@ -662,7 +666,7 @@ const anyPurchasable = event.ticketTypes.some((t) => t.purchasable);
     font-size: var(--step--1);
   }
 
-  @media (min-width: 30rem) {
+  @container tickets (min-width: 34rem) {
     .ticket {
       grid-template-columns: 1fr auto auto;
       grid-template-areas: 'main side controls';
