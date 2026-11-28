@@ -154,6 +154,24 @@ describe('AMPED-08C1 ticket-confirmation rendering', () => {
     expect(rendered.html).toContain('VIP Presale');
   });
 
+  it('explains one-code-per-person and splitting groups near the QR codes (AMP-R4)', async () => {
+    const { delivery } = await multiTicketDelivery();
+    const payload = JSON.parse(delivery.payload) as TicketConfirmationPayload;
+    const rendered = await renderTicketConfirmation(payload, tokens);
+
+    const sentence =
+      'There is one QR code per person, and each one works once. If your group is arriving separately, forward this email or send each person their own code.';
+    expect(rendered.text).toContain(sentence);
+    expect(rendered.html).toContain(sentence);
+    // "Near the QR codes": in the HTML it sits directly after the code list,
+    // before the show-at-the-door advice.
+    const listEnd = rendered.html.indexOf('</ul>');
+    const sentenceAt = rendered.html.indexOf(sentence);
+    expect(listEnd).toBeGreaterThan(-1);
+    expect(sentenceAt).toBeGreaterThan(listEnd);
+    expect(sentenceAt).toBeLessThan(rendered.html.indexOf('Show the QR codes on your phone'));
+  });
+
   it('includes only factual customer information from authoritative data', async () => {
     const { delivery } = await multiTicketDelivery();
     const payload = JSON.parse(delivery.payload) as TicketConfirmationPayload;

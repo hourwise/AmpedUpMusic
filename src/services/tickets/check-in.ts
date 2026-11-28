@@ -29,6 +29,31 @@ export interface DoorLookupTicket {
   eligibility: 'issued' | 'already_checked_in' | 'manual_review_required' | 'not_eligible';
 }
 
+/** AMP-R4: one ticket inside a name/email search result, with its time. */
+export interface DoorSearchTicket {
+  reference: string;
+  ticketType: string;
+  eligibility: DoorLookupTicket['eligibility'];
+  checkedInAt: string | null;
+}
+
+/** AMP-R4: one paid order as the door sees it. */
+export interface DoorSearchOrder {
+  orderReference: string;
+  customerName: string;
+  customerEmail: string;
+  ticketCount: number;
+  tickets: DoorSearchTicket[];
+}
+
+function lookupEligibility(blocked: string | undefined): DoorLookupTicket['eligibility'] {
+  return blocked === 'already_checked_in' || blocked === 'manual_review_required'
+    ? blocked
+    : blocked
+      ? 'not_eligible'
+      : 'issued';
+}
+
 const ADMISSION_ROWS = `
   select t.id, t.event_id, t.status, t.checked_in_at, o.status as order_status,
          e.status as event_status
@@ -106,9 +131,7 @@ export function createD1TicketCheckIn(
 
     return rows.results.map((row) => {
       const blocked = admissionBlock(row, eventId)?.outcome;
-      const eligibility = blocked === 'already_checked_in' || blocked === 'manual_review_required'
-        ? blocked
-        : blocked ? 'not_eligible' : 'issued';
+      const eligibility = lookupEligibility(blocked);
       return {
         reference: row.reference,
         orderReference: row.order_reference,
@@ -117,6 +140,67 @@ export function createD1TicketCheckIn(
         eligibility,
       };
     });
+  }
+
+  /**
+   * AMP-R4 — name/email contains-search for groups arriving separately.
+   * The query arrives already lowercased and character-checked by
+   * `classifyDoorLookupQuery`; it is only ever a bound parameter to
+   * `instr`, so no LIKE wildcards can leak in. Bounded by design: this
+   * gig only, paid orders only, at most 20 orders, contains (never a
+   * prefix scan of the whole table).
+   */
+  async function search(eventId: string, query: string): Promise<DoorSearchOrder[]> {
+    const rows = await db.prepare(`
+      with matched as (
+        select o.id
+        from orders o
+        where o.event_id = ?1 and o.status = 'paid'
+          and (instr(lower(o.customer_name), ?2) > 0 or instr(lower(o.customer_email), ?2) > 0)
+        order by o.created_at, o.id
+        limit 20
+      )
+      select t.reference, t.event_id, t.status, t.checked_in_at, o.status as order_status,
+             e.status as event_status, o.reference as order_reference, o.customer_name,
+             o.customer_email, coalesce(oi.ticket_type_name, tt.name) as ticket_type_name
+      from tickets t
+      join orders o on o.id = t.order_id
+      join events e on e.id = t.event_id
+      left join order_items oi on oi.id = t.order_item_id
+      join ticket_types tt on tt.id = t.ticket_type_id
+      where t.order_id in (select id from matched)
+      order by o.created_at, o.reference, t.reference
+    `).bind(eventId, query).all<TicketAdmissionRow & {
+      reference: string;
+      order_reference: string;
+      customer_name: string;
+      customer_email: string;
+      ticket_type_name: string;
+    }>();
+
+    const orders = new Map<string, DoorSearchOrder>();
+    for (const row of rows.results) {
+      const blocked = admissionBlock(row, eventId)?.outcome;
+      let order = orders.get(row.order_reference);
+      if (!order) {
+        order = {
+          orderReference: row.order_reference,
+          customerName: row.customer_name,
+          customerEmail: row.customer_email,
+          ticketCount: 0,
+          tickets: [],
+        };
+        orders.set(row.order_reference, order);
+      }
+      order.ticketCount += 1;
+      order.tickets.push({
+        reference: row.reference,
+        ticketType: row.ticket_type_name,
+        eligibility: lookupEligibility(blocked),
+        checkedInAt: row.checked_in_at,
+      });
+    }
+    return [...orders.values()];
   }
 
   async function manual(reference: string, eventId: string, operatorEmail: string): Promise<CheckInResult> {
@@ -150,5 +234,5 @@ export function createD1TicketCheckIn(
     return admissionBlock(current, eventId) ?? { outcome: 'not_eligible' };
   }
 
-  return { scan, lookup, manual };
+  return { scan, lookup, search, manual };
 }

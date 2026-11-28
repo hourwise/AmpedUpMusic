@@ -47,6 +47,28 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * AMP-R4 — the one page that may use the camera: the door check-in screen
+ * (`/admin/events/[eventId]/check-in`). Door staff scan QR codes with the
+ * phone camera on a Cloudflare-Access-protected admin page. Nothing else
+ * on the site may touch the camera, so `SECURITY_HEADERS` above keeps
+ * `camera=()` and this value is applied only by that page handler.
+ *
+ * It works because `applySecurityHeaders` keeps a header the handler
+ * already set: the page sets `Permissions-Policy` itself and the
+ * middleware leaves it alone. `microphone`, `geolocation` and `payment`
+ * stay refused. The CSP needs no change: the preview is a `MediaStream`
+ * assigned to `video.srcObject`, which is not subject to `media-src`
+ * (that directive governs `src=` URLs), and no `blob:` URLs are created.
+ */
+export const DOOR_SCAN_PERMISSIONS_POLICY =
+  'camera=(self), microphone=(), geolocation=(), payment=()';
+
+/** Set the door-scan camera policy on `headers` (used by the check-in page). */
+export function applyDoorScanPermissionsPolicy(headers: Headers): void {
+  headers.set('Permissions-Policy', DOOR_SCAN_PERMISSIONS_POLICY);
+}
+
+/**
  * Return `response` carrying the security headers.
  *
  * - A header the handler already set (for example a stricter CSP) is kept;

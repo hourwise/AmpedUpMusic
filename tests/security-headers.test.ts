@@ -17,6 +17,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   SECURITY_HEADERS,
+  DOOR_SCAN_PERMISSIONS_POLICY,
+  applyDoorScanPermissionsPolicy,
   applySecurityHeaders,
 } from '../src/lib/security-headers.ts';
 
@@ -150,6 +152,65 @@ describe('AMP-R3 applySecurityHeaders', () => {
     expect(await out.text()).toBe('chunk-1');
     expect(out.headers.get('Strict-Transport-Security')).toBe(
       'max-age=31536000; includeSubDomains',
+    );
+  });
+});
+
+/**
+ * AMP-R4 — the door check-in page is the only page allowed the camera.
+ *
+ * The page handler sets `Permissions-Policy` itself (via
+ * `applyDoorScanPermissionsPolicy`); `applySecurityHeaders` keeps a header
+ * the handler already set, so the door page ships `camera=(self)` while the
+ * shared map — and therefore every other response — still says `camera=()`.
+ * The static `/_headers` layer is untouched: the check-in page is
+ * server-rendered behind Cloudflare Access, never a prerendered asset, so
+ * no `_headers` rule for it exists or must be added.
+ */
+describe('AMP-R4 door camera permission override', () => {
+  const checkInPage = readFileSync(
+    join(root, 'src', 'pages', 'admin', 'events', '[eventId]', 'check-in.astro'),
+    'utf8',
+  );
+
+  it('the check-in page response sends camera=(self) and survives applySecurityHeaders', () => {
+    // The page really does set the header itself, through the shared helper.
+    expect(checkInPage).toContain('applyDoorScanPermissionsPolicy(Astro.response.headers)');
+
+    const doorResponse = new Response('door', { headers: {} });
+    applyDoorScanPermissionsPolicy(doorResponse.headers);
+    const out = applySecurityHeaders(doorResponse);
+    expect(out.headers.get('Permissions-Policy')).toBe(
+      'camera=(self), microphone=(), geolocation=(), payment=()',
+    );
+    expect(out.headers.get('Permissions-Policy')).toBe(DOOR_SCAN_PERMISSIONS_POLICY);
+    // Everything else, the CSP included, is the unchanged shared policy.
+    // The camera preview needs no CSP change: it is a MediaStream on
+    // video.srcObject, which media-src (and default-src) do not govern.
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      if (name === 'Permissions-Policy') continue;
+      expect(out.headers.get(name), name).toBe(value);
+    }
+    expect(DOOR_SCAN_PERMISSIONS_POLICY).not.toBe(SECURITY_HEADERS['Permissions-Policy']);
+    // microphone/geolocation/payment stay refused even on the door page.
+    for (const feature of ['microphone=()', 'geolocation=()', 'payment=()']) {
+      expect(DOOR_SCAN_PERMISSIONS_POLICY).toContain(feature);
+    }
+  });
+
+  it('every other page keeps camera=() — including the door gig list', () => {
+    const otherPages = [
+      join(root, 'src', 'pages', 'admin', 'door', 'index.astro'),
+      join(root, 'src', 'pages', 'admin', 'door', '[eventId].astro'),
+      join(root, 'src', 'layouts', 'DoorLayout.astro'),
+    ];
+    for (const file of otherPages) {
+      expect(readFileSync(file, 'utf8')).not.toContain('applyDoorScanPermissionsPolicy');
+    }
+    // A response from any of those pages carries the site-wide refusal.
+    const out = applySecurityHeaders(new Response('gigs'));
+    expect(out.headers.get('Permissions-Policy')).toBe(
+      'camera=(), microphone=(), geolocation=(), payment=()',
     );
   });
 });

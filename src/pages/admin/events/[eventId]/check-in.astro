@@ -1,8 +1,13 @@
 ---
 import DoorLayout from '@/layouts/DoorLayout.astro';
 import { getServices } from '@/services/index.ts';
+import { applyDoorScanPermissionsPolicy } from '@/lib/security-headers.ts';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
+// AMP-R4: this page alone may use the camera (door staff scan QR codes on
+// an Access-protected phone). See DOOR_SCAN_PERMISSIONS_POLICY in
+// src/lib/security-headers.ts — every other page keeps camera=().
+applyDoorScanPermissionsPolicy(Astro.response.headers);
 const eventId = Astro.params.eventId ?? '';
 const event = eventId ? await getServices().admin.getById(eventId) : null;
 if (!event) Astro.response.status = 404;
@@ -12,155 +17,416 @@ if (!event) Astro.response.status = 404;
   {event ? (
     <main class="scanner" data-event-id={event.id}>
       <p class="context">Scanning for <strong>{event.title}</strong></p>
-      <p>Scan a QR with a keyboard-style scanner or paste its decoded text. This page does not use the camera.</p>
-      <form method="post" data-check-in-form>
-        <label for="ticket-token">Ticket QR text</label>
-        <input id="ticket-token" name="token" type="text" required maxlength="160" autocomplete="off" spellcheck="false" autofocus />
-        <button type="submit">Check in ticket</button>
-      </form>
-      <section class="result" data-result aria-live="assertive" hidden>
-        <h2 data-result-title></h2>
-        <p data-result-message></p>
+
+      <button type="button" class="scan-button" data-scan-start>Scan with camera</button>
+      <section class="scan-view" data-scan-view hidden>
+        <video data-video playsinline muted></video>
+        <div class="scan-controls">
+          <button type="button" data-torch hidden>Torch on/off</button>
+          <button type="button" data-scan-stop>Stop camera</button>
+        </div>
+        <p class="scan-hint">Hold the phone so the whole QR code is in the frame. One code admits one person.</p>
       </section>
+      <p class="camera-message" data-camera-message role="status" hidden></p>
+
+      <section class="fallback">
+        <h2>Or type or paste the code</h2>
+        <form method="post" data-check-in-form>
+          <label for="ticket-token">Ticket QR text</label>
+          <input id="ticket-token" name="token" type="text" required maxlength="160" autocomplete="off" spellcheck="false" inputmode="text" />
+          <button type="submit">Check in ticket</button>
+        </form>
+      </section>
+
       <details class="lookup">
         <summary>Find a ticket without a QR</summary>
         <form method="post" data-lookup-form>
-          <label for="door-reference">Order or ticket reference</label>
-          <input id="door-reference" type="search" required maxlength="64" autocomplete="off" />
+          <label for="door-reference">Order or ticket reference, or buyer name or email</label>
+          <input id="door-reference" type="search" required minlength="3" maxlength="64" autocomplete="off" />
           <button type="submit">Find tickets</button>
         </form>
         <p data-lookup-message role="status"></p>
-        <ul data-lookup-results></ul>
+        <div data-lookup-results></div>
         <p>Check the purchaser’s identity against the order before admitting a ticket manually. Ask the door lead to review refund or connectivity issues.</p>
       </details>
+
+      <div class="result-screen" data-result-screen role="alert" aria-live="assertive" hidden>
+        <div class="result-inner">
+          <h2 data-result-title></h2>
+          <p data-result-message></p>
+          <p class="result-dismiss">Tap anywhere to go back to scanning</p>
+        </div>
+      </div>
     </main>
   ) : <p>Choose an event from the door list.</p>}
 </DoorLayout>
 
 <script>
-  type Outcome = 'admitted' | 'already_checked_in' | 'manual_review_required' | 'wrong_event' | 'not_eligible' | 'invalid_ticket';
-  const copy: Record<Outcome, { title: string; message: string; tone: string }> = {
-    admitted: { title: 'Admit', message: 'Ticket checked in successfully.', tone: 'good' },
-    already_checked_in: { title: 'Already used', message: 'This ticket was checked in previously.', tone: 'warning' },
-    manual_review_required: { title: 'Partial refund — manual review required', message: 'This order has been partially refunded, but Amped Up does not yet have a ticket-level refund allocation. This ticket cannot be checked in automatically.', tone: 'warning' },
-    wrong_event: { title: 'Wrong gig', message: 'This ticket belongs to a different event. No check-in was made.', tone: 'warning' },
-    not_eligible: { title: 'Cannot admit', message: 'The order or ticket is not eligible for admission. No check-in was made.', tone: 'danger' },
-    invalid_ticket: { title: 'Invalid ticket', message: 'We could not match this ticket to an eligible Amped Up ticket.', tone: 'danger' },
-  };
+  import {
+    beepPattern,
+    createScanGate,
+    resultView,
+    RESULT_DISMISS_MS,
+    vibrationPattern,
+    type CheckInOutcome,
+    type ScanResultExtras,
+  } from '../../../../lib/door-scan.ts';
+  import { startDoorCamera, type DoorCamera } from '../../../../scripts/door-camera.ts';
+  import type { DoorLookupTicket, DoorSearchOrder } from '../../../../services/tickets/check-in.ts';
+
   const root = document.querySelector<HTMLElement>('[data-event-id]');
-  const form = document.querySelector<HTMLFormElement>('[data-check-in-form]');
-  const input = document.querySelector<HTMLInputElement>('#ticket-token');
-  const panel = document.querySelector<HTMLElement>('[data-result]');
-  const title = document.querySelector<HTMLElement>('[data-result-title]');
-  const message = document.querySelector<HTMLElement>('[data-result-message]');
-  const endpoint = `/api/admin/events/${encodeURIComponent(root?.dataset.eventId ?? '')}`;
-  let checkingIn = false;
+  if (root) {
+    const endpoint = `/api/admin/events/${encodeURIComponent(root.dataset.eventId ?? '')}`;
+    const startButton = document.querySelector<HTMLButtonElement>('[data-scan-start]');
+    const scanView = document.querySelector<HTMLElement>('[data-scan-view]');
+    const video = document.querySelector<HTMLVideoElement>('[data-video]');
+    const torchButton = document.querySelector<HTMLButtonElement>('[data-torch]');
+    const stopButton = document.querySelector<HTMLButtonElement>('[data-scan-stop]');
+    const cameraMessage = document.querySelector<HTMLElement>('[data-camera-message]');
+    const form = document.querySelector<HTMLFormElement>('[data-check-in-form]');
+    const input = document.querySelector<HTMLInputElement>('#ticket-token');
+    const screen = document.querySelector<HTMLElement>('[data-result-screen]');
+    const resultTitle = document.querySelector<HTMLElement>('[data-result-title]');
+    const resultMessage = document.querySelector<HTMLElement>('[data-result-message]');
+    const lookupForm = document.querySelector<HTMLFormElement>('[data-lookup-form]');
+    const lookupInput = document.querySelector<HTMLInputElement>('#door-reference');
+    const lookupMessage = document.querySelector<HTMLElement>('[data-lookup-message]');
+    const lookupResults = document.querySelector<HTMLElement>('[data-lookup-results]');
 
-  async function checkIn(body: { token: string } | { reference: string; identityChecked: true }) {
-    if (!panel || !title || !message || checkingIn) return false;
-    checkingIn = true;
-    try {
-      const response = await fetch(`${endpoint}/check-in`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const data = await response.json() as { outcome?: Outcome; checkedInAt?: string };
-      const result = response.ok && data.outcome ? copy[data.outcome] : undefined;
-      panel.dataset.tone = result?.tone ?? 'danger';
-      title.textContent = result?.title ?? 'Could not check ticket';
-      message.textContent = result
-        ? `${result.message}${data.outcome === 'already_checked_in' && data.checkedInAt ? ` Original check-in: ${data.checkedInAt}.` : ''}`
-        : 'Please try again or contact the door lead.';
-      return data.outcome === 'admitted' || data.outcome === 'already_checked_in';
-    } catch {
-      panel.dataset.tone = 'danger';
-      title.textContent = 'Could not reach check-in';
-      message.textContent = 'Verify admission with the door lead before letting anyone in.';
-      return false;
-    } finally {
-      panel.hidden = false;
-      checkingIn = false;
+    // One gate for every submission path — camera, typed and manual admit.
+    // Same decoded value is ignored for 4 s, and never two in flight.
+    const gate = createScanGate();
+    let camera: DoorCamera | null = null;
+    let starting = false;
+    let torchOn = false;
+    let resultShowing = false;
+    let resultTimer: number | undefined;
+    let wasScanning = false;
+
+    let audio: AudioContext | null = null;
+    function beep(ok: boolean): void {
+      try {
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return;
+        audio ??= new Ctor();
+        void audio.resume?.();
+        for (const tone of beepPattern(ok)) {
+          const oscillator = audio.createOscillator();
+          const gain = audio.createGain();
+          oscillator.type = 'square';
+          oscillator.frequency.value = tone.frequency;
+          const at = audio.currentTime + tone.startDelayMs / 1000;
+          gain.gain.setValueAtTime(0.001, at);
+          gain.gain.exponentialRampToValueAtTime(0.25, at + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, at + tone.durationMs / 1000);
+          oscillator.connect(gain).connect(audio.destination);
+          oscillator.start(at);
+          oscillator.stop(at + tone.durationMs / 1000 + 0.02);
+        }
+      } catch {
+        // A silent door is worse than a broken beep, but never block admission.
+      }
     }
-  }
 
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const token = input?.value.trim();
-    if (!token || !input || checkingIn) return;
-    await checkIn({ token });
-    input.value = '';
-    input.focus();
-  });
+    function showResult(view: ReturnType<typeof resultView>): void {
+      if (!screen || !resultTitle || !resultMessage) return;
+      resultShowing = true;
+      screen.dataset.tone = view.tone;
+      resultTitle.textContent = view.title;
+      resultMessage.textContent = view.message;
+      screen.hidden = false;
+      navigator.vibrate?.(vibrationPattern(view.ok));
+      beep(view.ok);
+      window.clearTimeout(resultTimer);
+      resultTimer = window.setTimeout(hideResult, RESULT_DISMISS_MS);
+    }
 
-  const lookupForm = document.querySelector<HTMLFormElement>('[data-lookup-form]');
-  const lookupInput = document.querySelector<HTMLInputElement>('#door-reference');
-  const lookupMessage = document.querySelector<HTMLElement>('[data-lookup-message]');
-  const lookupResults = document.querySelector<HTMLElement>('[data-lookup-results]');
-  const lookupCopy = {
-    issued: 'Ready to check in',
-    already_checked_in: 'Already used',
-    manual_review_required: 'Refund review required',
-    not_eligible: 'Cannot admit',
-  };
+    function hideResult(): void {
+      window.clearTimeout(resultTimer);
+      resultTimer = undefined;
+      resultShowing = false;
+      if (screen) screen.hidden = true;
+    }
+    screen?.addEventListener('click', hideResult);
 
-  lookupForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!lookupInput || !lookupMessage || !lookupResults) return;
-    const reference = lookupInput.value.trim();
-    if (!reference) return;
-    const submit = lookupForm.querySelector('button');
-    if (submit?.disabled) return;
-    if (submit) submit.disabled = true;
-    lookupMessage.textContent = 'Finding tickets…';
-    lookupResults.replaceChildren();
-    try {
-      const response = await fetch(`${endpoint}/ticket-lookup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference }),
+    /**
+     * The single request path for admissions: camera scans, the typed/pasted
+     * form and manual "Admit one" all call this. Outcomes are displayed by
+     * the shared full-screen result; nothing here decides admission.
+     */
+    async function checkIn(
+      dedupeKey: string,
+      body: { token: string } | { reference: string; identityChecked: true },
+      extras: ScanResultExtras = {},
+    ): Promise<CheckInOutcome | undefined> {
+      if (!gate.shouldSubmit(dedupeKey)) return undefined;
+      gate.begin(dedupeKey);
+      let outcome: CheckInOutcome | undefined;
+      try {
+        const response = await fetch(`${endpoint}/check-in`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { outcome?: CheckInOutcome; checkedInAt?: string }
+          | null;
+        outcome = response.ok && data?.outcome ? data.outcome : undefined;
+        showResult(resultView(outcome, { ...extras, checkedInAt: data?.checkedInAt ?? null }));
+      } catch {
+        showResult(resultView(undefined, extras));
+      } finally {
+        gate.end();
+      }
+      return outcome;
+    }
+
+    form?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const token = input?.value.trim();
+      if (!token || !input) return;
+      await checkIn(token, { token });
+      input.value = '';
+      input.focus();
+    });
+
+    // — Camera —
+
+    function handleDecoded(value: string): void {
+      // Ignore everything while a result fills the screen; the gate adds
+      // the 4 s duplicate window and the in-flight rule.
+      if (resultShowing || !gate.shouldSubmit(value)) return;
+      void checkIn(value, { token: value });
+    }
+
+    async function startScan(): Promise<void> {
+      if (starting || camera || !scanView || !video || !startButton) return;
+      starting = true;
+      if (cameraMessage) cameraMessage.hidden = true;
+      scanView.hidden = false;
+      startButton.hidden = true;
+      const started = await startDoorCamera({
+        video,
+        onValue: handleDecoded,
+        onError: (text) => {
+          if (cameraMessage) {
+            cameraMessage.textContent = text;
+            cameraMessage.hidden = false;
+          }
+        },
       });
-      if (!response.ok) throw new Error('Unable to look up tickets');
-      const { tickets } = await response.json() as { tickets: import('@/services/tickets/check-in').DoorLookupTicket[] };
+      starting = false;
+      if (!started) {
+        await stopScan();
+        return;
+      }
+      camera = started;
+      if (torchButton) torchButton.hidden = !started.torchSupported;
+    }
+
+    async function stopScan(): Promise<void> {
+      const active = camera;
+      camera = null;
+      torchOn = false;
+      if (torchButton) torchButton.hidden = true;
+      if (scanView) scanView.hidden = true;
+      if (startButton) startButton.hidden = false;
+      if (active) await active.stop();
+    }
+
+    startButton?.addEventListener('click', () => void startScan());
+    stopButton?.addEventListener('click', () => {
+      wasScanning = false;
+      void stopScan();
+    });
+    torchButton?.addEventListener('click', async () => {
+      if (!camera) return;
+      torchOn = !torchOn;
+      const applied = await camera.setTorch(torchOn);
+      if (!applied) torchOn = !torchOn;
+    });
+
+    // Camera off when the phone goes to the pocket or the tab goes away;
+    // resume when it comes back, without asking twice for permission.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        wasScanning = Boolean(camera);
+        void stopScan();
+      } else if (wasScanning) {
+        wasScanning = false;
+        void startScan();
+      }
+    });
+    window.addEventListener('pagehide', () => void camera?.stop());
+
+    // — Find a ticket without a QR —
+
+    const lookupTicketCopy: Record<DoorLookupTicket['eligibility'], string> = {
+      issued: 'Ready to check in',
+      already_checked_in: 'Already used',
+      manual_review_required: 'Refund review required',
+      not_eligible: 'Cannot admit',
+    };
+    const searchTicketCopy: Record<DoorLookupTicket['eligibility'], string> = {
+      issued: 'Unused',
+      already_checked_in: 'Used',
+      manual_review_required: 'Refund review — needs the door lead',
+      not_eligible: 'Cannot admit',
+    };
+
+    function admitButton(ticket: { reference: string; ticketType: string }, label: HTMLElement): HTMLButtonElement {
+      const admit = document.createElement('button');
+      admit.type = 'button';
+      admit.className = 'admit-button';
+      admit.textContent = 'Admit one';
+      admit.addEventListener('click', async () => {
+        if (gate.inFlight || !window.confirm('Have you verified the purchaser and selected the correct ticket?')) return;
+        admit.disabled = true;
+        const outcome = await checkIn(
+          ticket.reference,
+          { reference: ticket.reference, identityChecked: true },
+          { reference: ticket.reference, ticketType: ticket.ticketType },
+        );
+        if (outcome === 'admitted' || outcome === 'already_checked_in') {
+          label.textContent = `${ticket.reference} · ${ticket.ticketType} · used just now`;
+          admit.remove();
+        } else {
+          admit.disabled = false;
+        }
+      });
+      return admit;
+    }
+
+    function renderReferenceTickets(tickets: DoorLookupTicket[]): void {
+      if (!lookupResults || !lookupMessage) return;
+      const list = document.createElement('ul');
       lookupMessage.textContent = tickets.length ? `${tickets.length} ticket(s) found` : 'No matching tickets for this gig.';
       for (const ticket of tickets) {
         const row = document.createElement('li');
         const label = document.createElement('p');
-        label.textContent = `${ticket.reference} · ${ticket.ticketType} · Order ${ticket.orderReference} · ${ticket.customerName} · ${lookupCopy[ticket.eligibility]}`;
+        label.textContent = `${ticket.reference} · ${ticket.ticketType} · Order ${ticket.orderReference} · ${ticket.customerName} · ${lookupTicketCopy[ticket.eligibility]}`;
         row.appendChild(label);
-        if (ticket.eligibility === 'issued') {
-          const admit = document.createElement('button');
-          admit.type = 'button';
-          admit.textContent = 'Check in after ID check';
-          admit.addEventListener('click', async () => {
-            if (checkingIn || !window.confirm('Have you verified the purchaser and selected the correct ticket?')) return;
-            admit.disabled = true;
-            const used = await checkIn({ reference: ticket.reference, identityChecked: true });
-            label.textContent = used ? `${ticket.reference} · already checked in` : label.textContent;
-            admit.disabled = used;
-            panel?.scrollIntoView({ block: 'nearest' });
-          });
-          row.appendChild(admit);
-        }
-        lookupResults.appendChild(row);
+        if (ticket.eligibility === 'issued') row.appendChild(admitButton(ticket, label));
+        list.appendChild(row);
       }
-    } catch {
-      lookupMessage.textContent = 'Ticket lookup is unavailable. Ask the door lead before admitting anyone manually.';
-    } finally {
-      if (submit) submit.disabled = false;
+      lookupResults.replaceChildren(list);
     }
-  });
+
+    function renderSearchOrders(orders: DoorSearchOrder[]): void {
+      if (!lookupResults || !lookupMessage) return;
+      lookupMessage.textContent = orders.length
+        ? `${orders.length} paid order(s) for this gig. Check the name before admitting anyone.`
+        : 'No paid orders for this gig match that name or email.';
+      const list = document.createElement('ul');
+      for (const order of orders) {
+        const row = document.createElement('li');
+        const head = document.createElement('p');
+        head.className = 'order-head';
+        head.textContent = `${order.customerName} · ${order.customerEmail} · ${order.ticketCount} ticket(s) · order ${order.orderReference}`;
+        row.appendChild(head);
+        const tickets = document.createElement('ul');
+        for (const ticket of order.tickets) {
+          const item = document.createElement('li');
+          const label = document.createElement('p');
+          const state = ticket.eligibility === 'already_checked_in' && ticket.checkedInAt
+            ? `Used ${ticket.checkedInAt}`
+            : searchTicketCopy[ticket.eligibility];
+          label.textContent = `${ticket.reference} · ${ticket.ticketType} · ${state}`;
+          item.appendChild(label);
+          if (ticket.eligibility === 'issued') item.appendChild(admitButton(ticket, label));
+          tickets.appendChild(item);
+        }
+        row.appendChild(tickets);
+        list.appendChild(row);
+      }
+      lookupResults.replaceChildren(list);
+    }
+
+    lookupForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!lookupInput || !lookupMessage || !lookupResults) return;
+      const reference = lookupInput.value.trim();
+      if (reference.length < 3) {
+        lookupMessage.textContent = 'Type at least 3 characters of a name, email or a full reference.';
+        return;
+      }
+      const submit = lookupForm.querySelector('button');
+      if (submit?.disabled) return;
+      if (submit) submit.disabled = true;
+      lookupMessage.textContent = 'Finding tickets…';
+      lookupResults.replaceChildren();
+      try {
+        const response = await fetch(`${endpoint}/ticket-lookup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reference }),
+        });
+        if (!response.ok) throw new Error('Unable to look up tickets');
+        const data = await response.json() as
+          | { mode: 'reference'; tickets?: DoorLookupTicket[] }
+          | { mode: 'search'; orders?: DoorSearchOrder[] };
+        if (data.mode === 'search') renderSearchOrders(data.orders ?? []);
+        else renderReferenceTickets(data.tickets ?? []);
+      } catch {
+        lookupMessage.textContent = 'Ticket lookup is unavailable. Ask the door lead before admitting anyone manually.';
+      } finally {
+        if (submit) submit.disabled = false;
+      }
+    });
+  }
 </script>
 
 <style>
-  .scanner { display: grid; gap: var(--s-4); max-width: 38rem; margin: auto; padding: var(--s-5); }
+  /* Sized for one hand, a dark doorway and arm's length (375 px wide). */
+  .scanner { display: grid; gap: var(--s-4); max-width: 38rem; margin: auto; padding: var(--s-4) var(--s-4) var(--s-5); }
   .context { font-size: var(--step-1); }
+  .scan-button {
+    min-height: 5rem;
+    border: 0;
+    border-radius: var(--r);
+    background: var(--volt);
+    color: var(--text-on-accent);
+    font-family: var(--font-display);
+    font-size: var(--step-2);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .scan-view { display: grid; gap: var(--s-3); }
+  .scan-view video { display: block; width: 100%; aspect-ratio: 3 / 4; max-height: 56svh; object-fit: cover; border-radius: var(--r); background: #000; }
+  .scan-controls { display: flex; gap: var(--s-3); }
+  .scan-controls button { flex: 1; min-height: 3.75rem; border: 1px solid var(--hairline-strong); border-radius: var(--r); background: var(--ink-raised, #1b1d24); color: inherit; font-size: var(--step-0); font-weight: 700; }
+  .scan-hint { color: var(--text-muted); }
+  .camera-message { padding: var(--s-3); border: 2px solid var(--warn); border-radius: var(--r); font-size: var(--step-0); }
+  .fallback { display: grid; gap: var(--s-3); }
   form { display: grid; gap: var(--s-3); }
-  input { min-height: 3.5rem; width: 100%; padding: var(--s-3); }
-  button { min-height: 3.5rem; border: 0; border-radius: var(--r); background: var(--volt); color: var(--text-on-accent); font-weight: 700; }
+  label { font-size: var(--step-0); }
+  input { min-height: 3.5rem; width: 100%; padding: var(--s-3); font-size: var(--step-1); }
+  form button { min-height: 3.5rem; border: 0; border-radius: var(--r); background: var(--volt); color: var(--text-on-accent); font-weight: 700; font-size: var(--step-0); }
   .lookup { display: grid; gap: var(--s-3); }
-  .lookup li { margin-block: var(--s-3); }
-  .result { padding: var(--s-5); border: 3px solid var(--go); border-radius: var(--r); }
-  .result[data-tone="warning"] { border-color: var(--warn); }
-  .result[data-tone="danger"] { border-color: var(--stop); }
+  .lookup summary { min-height: 3rem; font-weight: 700; }
+  .lookup ul ul { margin-inline-start: var(--s-4); }
+  .lookup li { margin-block: var(--s-3); display: grid; gap: var(--s-2); }
+  .order-head { font-weight: 700; overflow-wrap: anywhere; }
+  .admit-button { justify-self: start; min-height: 3.25rem; padding-inline: var(--s-4); border: 0; border-radius: var(--r); background: var(--go); color: #06230f; font-weight: 700; font-size: var(--step-0); }
+  .admit-button:disabled { opacity: 0.5; }
+
+  .result-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: var(--s-5);
+    text-align: center;
+    color: #10130a;
+    cursor: pointer;
+  }
+  .result-screen[data-tone="good"] { background: var(--go); }
+  .result-screen[data-tone="danger"] { background: var(--stop); color: #ffffff; }
+  .result-screen[data-tone="warning"] { background: var(--warn); }
+  .result-inner { display: grid; gap: var(--s-4); max-width: 30rem; }
+  .result-screen h2 { font-size: clamp(2.4rem, 14vw, 5rem); line-height: 1.05; text-transform: uppercase; }
+  .result-screen p { font-size: var(--step-1); overflow-wrap: anywhere; }
+  .result-dismiss { font-size: var(--step--1); opacity: 0.8; }
 </style>
