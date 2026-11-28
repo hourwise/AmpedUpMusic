@@ -76,8 +76,9 @@ import {
 } from './email/transport-config.ts';
 import type { EmailTransport } from './email/transport.ts';
 import { createD1DiscrepancyStore, type DiscrepancyStore } from './payments/discrepancies.ts';
-import { createSumUpClient } from './payments/sumup/client.ts';
+import { createSumUpClient, type SumUpClient } from './payments/sumup/client.ts';
 import { createSumUpPaymentProvider } from './payments/sumup/provider.ts';
+import type { SumUpCheckoutReads } from './payments/start-recovery.ts';
 import {
   createSumUpPaymentVerifier,
   type SumUpPaymentVerifier,
@@ -251,6 +252,7 @@ let cachedTicketTokens: TicketTokenService | null = null;
 let cachedEmailDeliveries: EmailDeliveryService | null = null;
 let cachedEmailTransport: EmailTransportSelection | null = null;
 let cachedPaymentProvider: PaymentProvider | null = null;
+let cachedSumUpClient: SumUpClient | null = null;
 let cachedVerifier: SumUpPaymentVerifier | null = null;
 let cachedDiscrepancyStore: DiscrepancyStore | null = null;
 
@@ -557,8 +559,9 @@ export function getSumUpVerification(): {
   assertCheckoutEnabled();
   const orders = orderMutations();
   if (!sumUpConfig) throw new PaymentConfigurationError();
+  cachedSumUpClient ??= createSumUpClient(sumUpConfig);
   cachedVerifier ??= createSumUpPaymentVerifier({
-    client: createSumUpClient(sumUpConfig),
+    client: cachedSumUpClient,
     merchantCode: sumUpConfig.merchantCode,
     orders,
   });
@@ -602,6 +605,40 @@ export function getPaymentDiscrepancyDetection(): {
   }
   cachedDiscrepancyStore ??= createD1DiscrepancyStore(database);
   return { store: cachedDiscrepancyStore, verifier };
+}
+
+/**
+ * The AMPED-R5 start-recovery seam.
+ *
+ * Same one verifier and one writer as the webhook and the reconciler, plus
+ * the discrepancy store, and the client handed out through the READ-ONLY
+ * `SumUpCheckoutReads` type: the recovery pass is structurally incapable of
+ * a `createCheckout` call, which is the guarantee that one provider session
+ * per checkout attempt stays true even in this new code path.
+ */
+export function getPaymentStartRecovery(): {
+  orders: OrderMutationService;
+  reads: SumUpCheckoutReads;
+  verifier: SumUpPaymentVerifier;
+  store: DiscrepancyStore;
+  merchantCode: string;
+  fulfilment: TicketIssuanceService;
+} {
+  const { orders, verifier, fulfilment } = getSumUpVerification();
+  if (!sumUpConfig) throw new PaymentConfigurationError();
+  if (!database) {
+    throw new Error('The D1 binding "DB" is not available, so start recovery cannot run.');
+  }
+  if (!cachedSumUpClient) throw new PaymentConfigurationError();
+  cachedDiscrepancyStore ??= createD1DiscrepancyStore(database);
+  return {
+    orders,
+    reads: cachedSumUpClient,
+    verifier,
+    store: cachedDiscrepancyStore,
+    merchantCode: sumUpConfig.merchantCode,
+    fulfilment,
+  };
 }
 
 /**

@@ -63,6 +63,12 @@ vi.mock('@/services/index.ts', () => ({
     if (!hoisted.discrepancies) throw new PaymentConfigurationError();
     return hoisted.discrepancies();
   },
+  // AMPED-R5 added the start-recovery pass. Reconciliation tests do not need
+  // it; it is treated exactly like an unconfigured runtime (skipped), which
+  // is also a check that a skipped pass never fails the run.
+  getPaymentStartRecovery: () => {
+    throw new PaymentConfigurationError();
+  },
   getTicketIssuance: () => ({
     recoverPending: async () => ({ examined: 0, issued: 0, completed: 0, failures: 0 }),
   }),

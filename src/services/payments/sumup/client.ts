@@ -64,6 +64,12 @@ export interface CreateCheckoutRequest {
 export interface SumUpClient {
   createCheckout(input: CreateCheckoutRequest): Promise<SumUpCheckoutPayload>;
   getCheckout(checkoutId: string): Promise<SumUpCheckoutPayload>;
+  /**
+   * Read-only list of checkouts whose `checkout_reference` equals `reference`
+   * (AMPED-R5). Retrieval only: this interface member can never create or
+   * mutate anything on SumUp.
+   */
+  findCheckoutsByReference(reference: string): Promise<SumUpCheckoutPayload[]>;
 }
 
 /** 1 pence -> 0.01 major units; input must be a safe non-negative integer. */
@@ -138,6 +144,26 @@ class SumUpRestClient implements SumUpClient {
     }
   }
 
+  async findCheckoutsByReference(reference: string): Promise<SumUpCheckoutPayload[]> {
+    let attempt = 0;
+    for (;;) {
+      try {
+        const response = await this.request(
+          'GET',
+          `/v0.1/checkouts?checkout_reference=${encodeURIComponent(reference)}`,
+        );
+        return this.readCheckoutList(response, reference);
+      } catch (error) {
+        // 404 on a collection lookup is definitive: no such checkout exists.
+        if (error instanceof SumUpError && error.status === 404) return [];
+        if (attempt >= this.maxGetRetries || !isTransient(error)) throw error;
+        const delay = error instanceof SumUpError && error.status === 429 ? 0 : 250 * 2 ** attempt;
+        attempt += 1;
+        if (delay > 0) await this.sleep(delay);
+      }
+    }
+  }
+
   /** One HTTP exchange with explicit timeout and controlled failures. */
   private async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
     const controller = new AbortController();
@@ -192,6 +218,50 @@ class SumUpRestClient implements SumUpClient {
       throw new SumUpError('protocol', message);
     }
     return parsed as SumUpCheckoutPayload;
+  }
+
+  /**
+   * Parse the checkouts COLLECTION response.
+   *
+   * SumUp's list endpoints have shipped both the current `{ total_count,
+   * items: [...] }` envelope and the older `{ body: [...] }` one, so either
+   * array is accepted; anything else is a protocol failure the caller treats
+   * as "unknown, ask again next tick" - never as "no checkout exists",
+   * because cancelling an order on a misread response would be worse than
+   * retrying.
+   *
+   * Every kept item must carry `checkout_reference` equal to the requested
+   * reference. The filter is what the query parameter claims to do, but a
+   * later start-recovery attach keys local state off these rows, so the
+   * equality is re-checked here rather than trusted from a query string.
+   */
+  private async readCheckoutList(response: Response, reference: string): Promise<SumUpCheckoutPayload[]> {
+    const message = 'SumUp did not return a usable checkout list.';
+    const parsed = await this.parseJson(response, message);
+    const record = parsed as Record<string, unknown>;
+    const items = Array.isArray(record.items)
+      ? record.items
+      : Array.isArray(record.body)
+        ? record.body
+        : null;
+    if (items === null) throw new SumUpError('protocol', message);
+    const checkouts: SumUpCheckoutPayload[] = [];
+    for (const item of items) {
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+        throw new SumUpError('protocol', message);
+      }
+      const entry = item as SumUpCheckoutPayload;
+      if (entry.checkout_reference === reference) checkouts.push(entry);
+    }
+    return checkouts;
+  }
+
+  private async parseJson(response: Response, message: string): Promise<unknown> {
+    try {
+      return await response.json();
+    } catch {
+      throw new SumUpError('protocol', message);
+    }
   }
 }
 

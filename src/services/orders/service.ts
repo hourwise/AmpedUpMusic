@@ -43,6 +43,7 @@ import { createD1TicketInventoryService } from '../d1/tickets.ts';
 import {
   createD1InventoryReservations,
   inventoryConflict,
+  type AcquireReservationResult,
 } from '../inventory/acquire.ts';
 
 export interface CheckoutItemInput {
@@ -171,6 +172,27 @@ export interface ReconciliationCandidate {
   reservationExpiresAt: string;
 }
 
+/**
+ * One `pending` order whose checkout start may have created a provider
+ * session we never learned about (AMPED-R5 start recovery).
+ */
+export interface PendingStartCandidate {
+  orderId: string;
+  reference: string;
+  totalInPence: number;
+  createdAt: string;
+}
+
+/** A provider checkout the start-recovery pass found for a pending order. */
+export interface RecoveredCheckoutAttach {
+  orderId: string;
+  provider: string;
+  checkoutId: string;
+  /** The provider's own `valid_until`, stored verbatim as the hold boundary. */
+  expiresAt: string;
+  hostedUrl?: string;
+}
+
 /** The minimum local truth needed to correlate a provider checkout. */
 export interface PaymentCorrelationSnapshot {
   orderId: string;
@@ -247,6 +269,29 @@ export interface OrderMutationService {
   ): Promise<ReconciliationCandidate[]>;
   cancelOrder(orderId: string): Promise<void>;
   expireOrder(orderId: string): Promise<void>;
+  /**
+   * Orders whose hosted checkout start never finished (AMPED-R5).
+   *
+   * `startHostedCheckout` leaves an order `pending` with no
+   * `payment_reference` when the create call fails in a way that is NOT
+   * definitive - the checkout may or may not exist at SumUp. Only a
+   * read-only lookup by our own order reference can tell.
+   *
+   * Deliberately bounded and oldest-first, and only after a grace period:
+   * an order created seconds ago may simply still be mid-request, and
+   * asking SumUp about it every tick would spend API calls on traffic that
+   * needs no recovery at all.
+   */
+  listPendingStartCandidates(olderThan: Date, limit: number): Promise<PendingStartCandidate[]>;
+  /**
+   * Attach a provider checkout discovered after the fact, through the SAME
+   * atomic capacity gate `beginPayment` uses (AMPED-R5).
+   *
+   * Returns rather than throws when the basket no longer fits, so the
+   * recovery pass can leave the order to the existing discrepancy and
+   * expiry handling instead of forcing an oversell or exposing a URL.
+   */
+  attachRecoveredCheckout(input: RecoveredCheckoutAttach): Promise<AcquireReservationResult>;
   /**
    * Reservation-expiry sweep (AMPED-06B): persist `expired` for holds whose
    * 30-minute window has passed. Idempotent - a second run transitions and
@@ -852,6 +897,72 @@ class D1OrderMutations implements OrderMutationService {
       paymentReference: row.payment_reference,
       reservationExpiresAt: row.reservation_expires_at,
     }));
+  }
+
+  async listPendingStartCandidates(
+    olderThan: Date,
+    limit: number,
+  ): Promise<PendingStartCandidate[]> {
+    // Canonical ISO-8601 UTC timestamps only (schema CHECK), so the string
+    // comparison orders correctly and matches `created_at` scans cheaply -
+    // these are a tiny slice of orders and the batch bound caps the cost.
+    const rows = await this.db
+      .prepare(
+        'select id, reference, total_in_pence, created_at from orders ' +
+          "where status = 'pending' and payment_reference is null and created_at <= ?1 " +
+          'order by created_at asc limit ?2',
+      )
+      .bind(olderThan.toISOString(), limit)
+      .all<{ id: string; reference: string; total_in_pence: number; created_at: string }>();
+
+    return rows.results.map((row) => ({
+      orderId: row.id,
+      reference: row.reference,
+      totalInPence: row.total_in_pence,
+      createdAt: row.created_at,
+    }));
+  }
+
+  async attachRecoveredCheckout(input: RecoveredCheckoutAttach): Promise<AcquireReservationResult> {
+    // Deliberately NOT beginPayment: no provider call is made here, because
+    // the checkout already exists. The SAME atomic gate decides, so capacity
+    // is checked at the instant of the transition exactly as on the normal
+    // path, and a basket that no longer fits returns a reason instead of
+    // throwing - the recovery pass decides what to do about that.
+    const now = this.now();
+    const acquired = await createD1InventoryReservations(this.db).acquireReservation({
+      orderId: input.orderId,
+      now,
+      expiresAt: input.expiresAt,
+      provider: input.provider,
+      reference: input.checkoutId,
+      hostedUrl: input.hostedUrl,
+    });
+    if (!acquired.acquired) return acquired;
+
+    // Same guarded audit shape as beginPayment: written only if the exact
+    // row state this acquisition wrote is still there, and never blaming a
+    // checkout event on a customer actor.
+    const at = now.toISOString();
+    await this.db
+      .prepare(
+        'insert into audit_log (id, actor_email, action, entity_type, entity_id, summary, occurred_at) ' +
+          'select ?1, ?2, ?3, ?4, ?5, ?6, ?7 where exists (select 1 from orders where id = ?5 and status = ?8 and updated_at = ?9)',
+      )
+      .bind(
+        this.newId('aud'),
+        'system:checkout-start-recovery',
+        'order.awaiting_payment',
+        'order',
+        input.orderId,
+        `Recovered an interrupted checkout start for ${input.checkoutId}`,
+        at,
+        'awaiting_payment',
+        at,
+      )
+      .run();
+
+    return acquired;
   }
 
   // -- helpers -------------------------------------------------------------

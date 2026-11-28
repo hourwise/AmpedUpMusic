@@ -34,6 +34,7 @@ import {
   getEmailDeliveryPass,
   getPaymentDiscrepancyDetection,
   getPaymentReconciliation,
+  getPaymentStartRecovery,
   getReservationMaintenance,
   getTicketIssuance,
   getTicketCredentials,
@@ -46,12 +47,18 @@ import {
   detectPaymentDiscrepancies,
   type DiscrepancyDetectionSummary,
 } from '@/services/payments/discrepancy-detection.ts';
+import {
+  recoverInterruptedCheckoutStarts,
+  type StartRecoverySummary,
+} from '@/services/payments/start-recovery.ts';
 import { PaymentConfigurationError } from '@/services/payments/sumup/types.ts';
 import type { FulfilmentRecoverySummary } from '@/services/tickets/issuance.ts';
 import type { CredentialRecoverySummary } from '@/services/tickets/credentials.ts';
 import type { EmailDeliveryPassSummary } from '@/services/email/runner.ts';
 
 export interface ScheduledTaskSummary {
+  /** Null when SumUp is not configured in this runtime. */
+  startRecovery: StartRecoverySummary | null;
   /** Null when SumUp is not configured in this runtime. */
   reconciliation: ReconciliationSummary | null;
   expired: number;
@@ -68,7 +75,11 @@ export interface ScheduledTaskSummary {
 }
 
 export async function runScheduledTasks(now: Date = new Date()): Promise<ScheduledTaskSummary> {
-  // 1. Rescue payments whose hold is still live. First, always.
+  // 0. Resolve checkout starts that never got a provider reference. First,
+  //    because an order it attaches becomes a reconciliation candidate within
+  //    the same run, and one it cancels is one fewer half-started order.
+  const startRecovery = await recoverStartsIfConfigured(now);
+  // 1. Rescue payments whose hold is still live. First of the payers, always.
   const reconciliation = await reconcileIfConfigured(now);
   // 2. Bookkeeping for holds that have run out.
   const { expired } = await getReservationMaintenance().expireDueReservations(now);
@@ -92,7 +103,26 @@ export async function runScheduledTasks(now: Date = new Date()): Promise<Schedul
   //    unsendable rows untouched rather than churning them every five
   //    minutes.
   const email = await getEmailDeliveryPass().run(now);
-  return { reconciliation, expired, discrepancies, fulfilment, credentials, email };
+  return { startRecovery, reconciliation, expired, discrepancies, fulfilment, credentials, email };
+}
+
+async function recoverStartsIfConfigured(now: Date): Promise<StartRecoverySummary | null> {
+  let seam: ReturnType<typeof getPaymentStartRecovery>;
+  try {
+    seam = getPaymentStartRecovery();
+  } catch (error) {
+    if (error instanceof PaymentConfigurationError) return null;
+    throw error;
+  }
+  return recoverInterruptedCheckoutStarts({
+    orders: seam.orders,
+    reads: seam.reads,
+    verifier: seam.verifier,
+    store: seam.store,
+    merchantCode: seam.merchantCode,
+    fulfilment: seam.fulfilment,
+    now: () => now,
+  });
 }
 
 async function detectIfConfigured(now: Date): Promise<DiscrepancyDetectionSummary | null> {

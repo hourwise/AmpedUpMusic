@@ -30,6 +30,7 @@ export default {
       console.info(JSON.stringify({
         at: 'amped-scheduled',
         scheduledAt: scheduledAt.toISOString(),
+        startRecovery: summary.startRecovery,
         reconciliation: summary.reconciliation,
         expired: summary.expired,
         discrepancies: summary.discrepancies,
