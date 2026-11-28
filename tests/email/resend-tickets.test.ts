@@ -44,6 +44,7 @@ const route = vi.hoisted(() => ({
   outcome: null as null | { deliveryId: string; version: number; queued: boolean },
   failure: null as null | Error,
   operatorAllowed: true,
+  runForOrderCalls: [] as string[],
 }));
 
 vi.mock('@/services/index.ts', () => ({
@@ -54,6 +55,13 @@ vi.mock('@/services/index.ts', () => ({
       if (route.failure) throw route.failure;
       if (!route.outcome) throw new Error('no outcome configured');
       return route.outcome;
+    },
+  }),
+  getEmailDeliveryPass: () => ({
+    run: async () => ({}),
+    runForOrder: async (orderId: string) => {
+      route.runForOrderCalls.push(orderId);
+      return { intent: 'existing' };
     },
   }),
 }));
@@ -319,6 +327,7 @@ describe('AMPED-R5 resend route capabilities', () => {
     route.outcome = null;
     route.failure = null;
     route.operatorAllowed = true;
+    route.runForOrderCalls = [];
   });
 
   it('refuses anonymous and non-operator admins before the service is touched', async () => {
@@ -361,5 +370,23 @@ describe('AMPED-R5 resend route capabilities', () => {
       email: 'x@example.invalid',
       actor: 'refunds@amped.test',
     });
+  });
+  it('sends a newly queued resend straight away through waitUntil', async () => {
+    const pending: Promise<unknown>[] = [];
+    const locals = { ...operatorLocals, cfContext: { waitUntil: (p: Promise<unknown>) => pending.push(p) } };
+    route.outcome = { deliveryId: 'eml_ord_test_ticket_confirmation_v2', version: 2, queued: true };
+    const ok = await routeRequest({ email: 'x@example.invalid' }, locals);
+    expect(ok.status).toBe(200);
+    expect(pending).toHaveLength(1);
+    await pending[0];
+    expect(route.runForOrderCalls).toEqual(['ord_test']);
+
+    // Nothing new queued (a repeat of the same address): no extra send.
+    pending.length = 0;
+    route.runForOrderCalls = [];
+    route.outcome = { deliveryId: 'eml_ord_test_ticket_confirmation_v2', version: 2, queued: false };
+    await routeRequest({ email: 'x@example.invalid' }, locals);
+    expect(pending).toHaveLength(0);
+    expect(route.runForOrderCalls).toEqual([]);
   });
 });
