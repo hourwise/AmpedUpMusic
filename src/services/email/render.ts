@@ -116,6 +116,35 @@ export function isTicketConfirmationPayload(value: unknown): value is TicketConf
   );
 }
 
+/** Brand colours, matching the site and `public/favicon.svg`. */
+const BRAND = {
+  ink: '#08080B',
+  volt: '#E8FF3A',
+  accent: '#FF3B6B',
+  page: '#EDEDF0',
+  panel: '#F5F5F7',
+  muted: '#55555F',
+  headerMuted: '#B4B4BE',
+} as const;
+
+/** The favicon's four bars, drawn as table cells (no image to block). */
+const LOGO_BARS = [
+  { height: 11, colour: BRAND.volt },
+  { height: 23, colour: BRAND.volt },
+  { height: 17, colour: BRAND.volt },
+  { height: 7, colour: BRAND.accent },
+] as const;
+
+const FONT = "Arial, 'Helvetica Neue', Helvetica, sans-serif";
+const MONO = "'Courier New', Courier, monospace";
+
+/** Big enough to fill a phone's camera frame on its own. */
+const QR_DISPLAY_PX = 260;
+/** Space between ticket cards, so one camera frame holds one code. */
+const TICKET_GAP_PX = 64;
+/** Marks the end of the ticket cards in the HTML (tests use it). */
+export const TICKETS_END_MARKER = '<!-- /tickets -->';
+
 export interface RenderedEmailAttachment {
   filename: string;
   /** RFC 2392 content id without angle brackets; HTML uses `cid:<id>`. */
@@ -200,39 +229,84 @@ export async function renderTicketConfirmation(
     '',
   ].join('\n');
 
-  const htmlTicketItems = payload.tickets
-    .map((ticket) =>
+  const ticketCount = payload.tickets.length;
+  const htmlTicketCards = payload.tickets
+    .map((ticket, index) =>
       [
-        '        <li>',
-        `          <p>${escapeHtml(ticket.reference)} - ${escapeHtml(ticket.ticketTypeName)}</p>`,
-        `          <img src="cid:${escapeHtml(qrAttachmentContentId(ticket.reference))}" alt="QR code for ticket ${escapeHtml(ticket.reference)}" width="200" height="200" />`,
-        '        </li>',
+        // A tall spacer between cards keeps two codes out of one camera frame.
+        ...(index > 0 ? [`<tr><td height="${TICKET_GAP_PX}" style="height:${TICKET_GAP_PX}px;font-size:0;line-height:0;">&nbsp;</td></tr>`] : []),
+        '<tr><td align="center">',
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px solid ${BRAND.ink};border-radius:14px;background:#ffffff;">`,
+        '<tr><td align="center" style="padding:24px 16px 28px;">',
+        `<p style="margin:0 0 4px;font:700 12px/1.4 ${FONT};letter-spacing:2px;text-transform:uppercase;color:${BRAND.muted};">Ticket ${index + 1} of ${ticketCount}</p>`,
+        `<p style="margin:0 0 4px;font:700 20px/1.3 ${MONO};color:${BRAND.ink};">${escapeHtml(ticket.reference)}</p>`,
+        `<p style="margin:0 0 20px;font:400 15px/1.4 ${FONT};color:${BRAND.ink};">${escapeHtml(ticket.ticketTypeName)}</p>`,
+        `<img src="cid:${escapeHtml(qrAttachmentContentId(ticket.reference))}" alt="QR code for ticket ${escapeHtml(ticket.reference)}" width="${QR_DISPLAY_PX}" height="${QR_DISPLAY_PX}" style="display:block;width:${QR_DISPLAY_PX}px;max-width:100%;height:auto;border:0;background:#ffffff;" />`,
+        `<p style="margin:16px 0 0;font:400 13px/1.4 ${FONT};color:${BRAND.muted};">One person, one scan</p>`,
+        '</td></tr></table>',
+        '</td></tr>',
       ].join('\n'),
     )
     .join('\n');
 
+  const paragraph = (inner: string, extra = ''): string =>
+    `<p style="margin:0 0 16px;font:400 16px/1.5 ${FONT};color:${BRAND.ink};${extra}">${inner}</p>`;
+
   const html = [
     '<!doctype html>',
     '<html lang="en">',
-    '  <head>',
-    '    <meta charset="utf-8" />',
-    `    <title>${escapeHtml(subject)}</title>`,
-    '  </head>',
-    '  <body>',
-    '    <p>Amped Up Music Promotions</p>',
-    `    <h1>Your tickets for ${escapeHtml(payload.event.title)}</h1>`,
-    '    <p>Thanks - your tickets are below, and each QR code is attached to this email.</p>',
-    `    <p><strong>${escapeHtml(dateLabel)}</strong><br />Doors ${escapeHtml(doorsLabel)}, live music from ${escapeHtml(startsLabel)}.</p>`,
-    `    <p><strong>${escapeHtml(payload.venue.name)}</strong><br />${venueAddressLines.map(escapeHtml).join('<br />')}</p>`,
-    ...(admission ? [`    <p>${escapeHtml(admission)}</p>`] : []),
-    `    <p>Order reference: <strong>${escapeHtml(payload.orderReference)}</strong></p>`,
-    `    <ul>`,
-    htmlTicketItems,
-    `    </ul>`,
-    '    <p>There is one QR code per person, and each one works once. If your group is arriving separately, forward this email or send each person their own code.</p>',
-    '    <p>Show the QR codes on your phone or print them out. If a QR code will not scan, speak to the door team and have your order reference ready.</p>',
-    `    <p>Questions? Contact <a href="mailto:${escapeHtml(payload.contactEmail)}">${escapeHtml(payload.contactEmail)}</a>.</p>`,
-    '  </body>',
+    '<head>',
+    '<meta charset="utf-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    '<meta name="color-scheme" content="light" />',
+    `<title>${escapeHtml(subject)}</title>`,
+    '</head>',
+    `<body style="margin:0;padding:0;background:${BRAND.page};">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BRAND.page};">`,
+    '<tr><td align="center" style="padding:24px 12px;">',
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;">`,
+    // Header: the logo is drawn with table cells, so it shows even when the
+    // mail client blocks images.
+    `<tr><td style="background:${BRAND.ink};padding:22px 24px;border-bottom:4px solid ${BRAND.volt};">`,
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>',
+    LOGO_BARS.map(
+      (bar) =>
+        `<td valign="bottom" style="padding-right:3px;"><div style="width:6px;height:${bar.height}px;background:${bar.colour};border-radius:2px;font-size:0;line-height:0;">&nbsp;</div></td>`,
+    ).join(''),
+    `<td valign="middle" style="padding-left:10px;"><p style="margin:0;font:900 24px/1 ${FONT};letter-spacing:-0.5px;color:#ffffff;">AMPED UP</p>`,
+    `<p style="margin:4px 0 0;font:700 10px/1 ${FONT};letter-spacing:3px;color:${BRAND.headerMuted};">MUSIC PROMOTIONS</p></td>`,
+    '</tr></table>',
+    '</td></tr>',
+    '<tr><td style="padding:28px 24px 8px;">',
+    `<p style="margin:0 0 8px;font:700 12px/1.4 ${FONT};letter-spacing:2px;text-transform:uppercase;color:${BRAND.accent};">Your tickets</p>`,
+    `<h1 style="margin:0 0 16px;font:900 28px/1.15 ${FONT};color:${BRAND.ink};">${escapeHtml(payload.event.title)}</h1>`,
+    paragraph('Thanks - your tickets are below, and each QR code is attached to this email.'),
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BRAND.panel};border-left:4px solid ${BRAND.accent};border-radius:8px;margin:0 0 16px;">`,
+    '<tr><td style="padding:16px 18px;">',
+    `<p style="margin:0 0 12px;font:400 16px/1.5 ${FONT};color:${BRAND.ink};"><strong>${escapeHtml(dateLabel)}</strong><br />Doors ${escapeHtml(doorsLabel)}, live music from ${escapeHtml(startsLabel)}.</p>`,
+    `<p style="margin:0;font:400 16px/1.5 ${FONT};color:${BRAND.ink};"><strong>${escapeHtml(payload.venue.name)}</strong><br />${venueAddressLines.map(escapeHtml).join('<br />')}</p>`,
+    ...(admission ? [`<p style="margin:12px 0 0;font:400 16px/1.5 ${FONT};color:${BRAND.ink};">${escapeHtml(admission)}</p>`] : []),
+    '</td></tr></table>',
+    paragraph(`Order reference: <strong style="font-family:${MONO};">${escapeHtml(payload.orderReference)}</strong>`),
+    '</td></tr>',
+    '<tr><td style="padding:8px 24px 0;">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">',
+    htmlTicketCards,
+    '</table>',
+    `${TICKETS_END_MARKER}`,
+    '</td></tr>',
+    '<tr><td style="padding:28px 24px 8px;">',
+    paragraph('There is one QR code per person, and each one works once. If your group is arriving separately, forward this email or send each person their own code.'),
+    paragraph('Show the QR codes on your phone or print them out. If a QR code will not scan, speak to the door team and have your order reference ready.'),
+    paragraph(`Questions? Contact <a href="mailto:${escapeHtml(payload.contactEmail)}" style="color:${BRAND.ink};font-weight:700;">${escapeHtml(payload.contactEmail)}</a>.`),
+    '</td></tr>',
+    `<tr><td style="background:${BRAND.ink};padding:16px 24px;">`,
+    `<p style="margin:0;font:400 12px/1.5 ${FONT};color:${BRAND.headerMuted};">Amped Up Music Promotions · <a href="${escapeHtml(SITE.url)}" style="color:${BRAND.volt};text-decoration:none;">${escapeHtml(SITE.url.replace(/^https?:\/\//, ''))}</a></p>`,
+    '</td></tr>',
+    '</table>',
+    '</td></tr>',
+    '</table>',
+    '</body>',
     '</html>',
   ].join('\n');
 

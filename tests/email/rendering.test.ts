@@ -32,6 +32,7 @@ import {
   qrAttachmentFilename,
   renderTicketConfirmation,
   ticketConfirmationIdempotencyKey,
+  TICKETS_END_MARKER,
   type TicketConfirmationPayload,
 } from '../../src/services/email/render.ts';
 import {
@@ -165,7 +166,7 @@ describe('AMPED-08C1 ticket-confirmation rendering', () => {
     expect(rendered.html).toContain(sentence);
     // "Near the QR codes": in the HTML it sits directly after the code list,
     // before the show-at-the-door advice.
-    const listEnd = rendered.html.indexOf('</ul>');
+    const listEnd = rendered.html.indexOf(TICKETS_END_MARKER);
     const sentenceAt = rendered.html.indexOf(sentence);
     expect(listEnd).toBeGreaterThan(-1);
     expect(sentenceAt).toBeGreaterThan(listEnd);
