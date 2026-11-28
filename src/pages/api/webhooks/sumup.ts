@@ -31,7 +31,7 @@
  */
 
 import type { APIRoute } from 'astro';
-import { getSumUpVerification } from '@/services/index.ts';
+import { getEmailDeliveryPass, getSumUpVerification } from '@/services/index.ts';
 import { PaymentConfigurationError } from '@/services/payments/sumup/types.ts';
 import { isCheckoutEnabled } from '@/services/checkout-switch.ts';
 
@@ -57,7 +57,37 @@ function note(event: string, detail?: Record<string, string>): void {
   console.warn(JSON.stringify({ at: 'sumup-webhook', event, ...detail }));
 }
 
-export const POST: APIRoute = async ({ request }) => {
+/**
+ * AMPED-R5: send the ticket email now, not on the next cron tick.
+ *
+ * Deliberately best-effort. The payment is already booked and ticketed;
+ * nothing about the email may turn a completed payment into a webhook retry,
+ * so every failure path here just returns and lets the scheduled delivery
+ * pass - the standing backstop - handle it. Without a Cloudflare request
+ * context (unit tests, Node preview) there is no waitUntil to extend the
+ * lifetime with, and we skip rather than run unowned. The outbox claim/lease
+ * fence is what makes racing the cron pass safe.
+ */
+function deliverTicketsNow(locals: App.Locals, orderId: string): void {
+  let pass: ReturnType<typeof getEmailDeliveryPass>;
+  try {
+    pass = getEmailDeliveryPass();
+  } catch {
+    return; // No outbox configured at all; the scheduler covers this shape.
+  }
+  // `?.` is deliberate: callers that are not the adapter (tests, previews)
+  // pass a partial context without any locals at all.
+  const context = locals?.cfContext;
+  if (!context || typeof context.waitUntil !== 'function') return;
+  context.waitUntil(
+    pass.runForOrder(orderId, new Date()).catch(() => {
+      // Swallowed on purpose: a failed immediate send is the cron's problem
+      // now, not SumUp's.
+    }),
+  );
+}
+
+export const POST: APIRoute = async ({ request, locals }) => {
   if (!isCheckoutEnabled()) {
     // AMPED-R1 switch off: nothing this notification could describe exists,
     // and nothing a retry would deliver could ever verify - verification is
@@ -157,6 +187,7 @@ export const POST: APIRoute = async ({ request }) => {
         });
       } else {
         await verification.fulfilment.issuePaidOrder(applied.orderId);
+        deliverTicketsNow(locals, applied.orderId);
       }
       return acknowledge();
     }

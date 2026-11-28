@@ -131,6 +131,12 @@ export interface EmailDeliveryService {
   /** Due pending/retryable delivery ids, oldest first, bounded. */
   listDueIds(now: Date, limit?: number): Promise<string[]>;
   /**
+   * Due deliveries for one order only (AMPED-R5 immediate send after paid).
+   * Same due semantics as `listDueIds`; the claim/lease primitive is still
+   * what keeps the immediate pass and the scheduled pass from double-sending.
+   */
+  listDueIdsForOrder(orderId: string, now: Date, limit?: number): Promise<string[]>;
+  /**
    * Claim one delivery. `null` means it is not due, already owned, or was lost
    * to another worker — never "try anyway".
    */
@@ -244,6 +250,15 @@ const DUE_SQL = `
     and (next_retry_at is null or next_retry_at <= ?1)
   order by coalesce(next_retry_at, created_at), created_at, id
   limit ?2
+`;
+
+const DUE_FOR_ORDER_SQL = `
+  select id from email_deliveries
+  where order_id = ?1
+    and state in ('pending', 'retryable')
+    and (next_retry_at is null or next_retry_at <= ?2)
+  order by coalesce(next_retry_at, created_at), created_at, id
+  limit ?3
 `;
 
 const CLAIM_SQL = `
@@ -479,6 +494,19 @@ export function createD1EmailDeliveries(db: D1Database): EmailDeliveryService {
     return rows.results.map((row) => row.id);
   }
 
+  async function listDueIdsForOrder(
+    orderId: string,
+    now: Date,
+    limit: number = EMAIL_DUE_BATCH_LIMIT,
+  ): Promise<string[]> {
+    const bounded = Math.max(1, Math.min(EMAIL_DUE_BATCH_LIMIT, Math.floor(limit)));
+    const rows = await db
+      .prepare(DUE_FOR_ORDER_SQL)
+      .bind(orderId, now.toISOString(), bounded)
+      .all<{ id: string }>();
+    return rows.results.map((row) => row.id);
+  }
+
   async function claim(id: string, options: ClaimOptions): Promise<EmailDelivery | null> {
     const at = options.now.toISOString();
     const leaseUntil = new Date(options.now.getTime() + (options.leaseMs ?? EMAIL_CLAIM_LEASE_MS)).toISOString();
@@ -570,6 +598,7 @@ export function createD1EmailDeliveries(db: D1Database): EmailDeliveryService {
     getDelivery,
     findForOrder,
     listDueIds,
+    listDueIdsForOrder,
     claim,
     requeueAbandonedLeases,
     holdUnsafeDeliveries,
