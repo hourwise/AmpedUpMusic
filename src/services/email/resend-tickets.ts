@@ -4,6 +4,9 @@
  * The real-world shape of this request: a customer typos their email at
  * checkout, the tickets are fine, only the address is wrong. The operator
  * corrects the order and asks for the confirmation to go to the new address.
+ * The same path also resends to the address already on the order (the buyer
+ * deleted the email or it went to spam): no correction, a `tickets_resent`
+ * audit entry, and a new frozen copy queued as below.
  *
  * What this service guarantees:
  *
@@ -82,6 +85,11 @@ const AUDIT_SQL = `
   values (?1, ?2, 'order.email_corrected', 'order', ?3, ?4, ?5)
 `;
 
+const RESENT_AUDIT_SQL = `
+  insert into audit_log (id, actor_email, action, entity_type, entity_id, summary, occurred_at)
+  values (?1, ?2, 'order.tickets_resent', 'order', ?3, ?4, ?5)
+`;
+
 /** The newest frozen row for the order's ticket confirmation, any version. */
 const LATEST_ROW_SQL = `
   select id, order_id, message_type, version, recipient, state, attempt_count,
@@ -138,11 +146,20 @@ export function createD1TicketResend(
     if (order.status !== 'paid') {
       throw new ConflictError('Only fully paid orders can have tickets resent.');
     }
-    if (order.customer_email === email) {
-      throw new ConflictError('That is already the email on this order.');
+    const at = now().toISOString();
+    const sameAddress = order.customer_email.toLowerCase() === email.toLowerCase();
+
+    if (sameAddress) {
+      // The buyer lost or never saw the email (spam, deleted): send the same
+      // tickets again to the address already on the order. Nothing to correct,
+      // but the resend is still recorded.
+      await db
+        .prepare(RESENT_AUDIT_SQL)
+        .bind(newId('aud'), actorEmail, orderId, `Tickets resent to ${maskEmail(order.customer_email)}`, at)
+        .run();
+      return queueResend(orderId, order.customer_email, at);
     }
 
-    const at = now().toISOString();
     const updated = await db
       .prepare(UPDATE_EMAIL_SQL)
       .bind(orderId, email, at)

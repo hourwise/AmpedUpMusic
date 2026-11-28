@@ -147,8 +147,8 @@ const ticketCount = paid.reduce((sum, o) => sum + o.ticketCount, 0);
                     <summary>Resend tickets to&hellip;</summary>
                     <form method="post" class="resend-form" data-resend-order={row.order.id}>
                       <p>
-                        Sends the existing tickets (same references and QR codes) to a corrected
-                        address. Current address on file:
+                        Sends the existing tickets (same references and QR codes) again, to the
+                        address on file or a corrected one. Current address on file:
                         <span class="dim block">{row.order.customerEmail}</span>
                       </p>
                       <label>Send tickets to this email

@@ -260,7 +260,7 @@ describe('AMPED-R5 ticket resend to a corrected email', () => {
       .rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it('refuses malformed addresses and the address already on file, with no side effects', async () => {
+  it('refuses malformed addresses with no side effects', async () => {
     const orderId = await queuedOrder(1);
     const current = await orderEmail(orderId);
     const service = resendService();
@@ -269,8 +269,6 @@ describe('AMPED-R5 ticket resend to a corrected email', () => {
     }
     await expect(service.resend(orderId, 'x'.repeat(320) + '@example.invalid', 'ops@amped.test'))
       .rejects.toBeInstanceOf(ValidationError);
-    // The address already on file is a no-op refusal, not a silent resend.
-    await expect(service.resend(orderId, current, 'ops@amped.test')).rejects.toBeInstanceOf(ConflictError);
     expect(await orderEmail(orderId)).toBe(current);
     expect(await allRows(orderId)).toHaveLength(1);
   });
@@ -296,6 +294,31 @@ describe('AMPED-R5 ticket resend to a corrected email', () => {
     await expect(resendService().resend(orderId, 'x@example.invalid', 'ops@amped.test'))
       .rejects.toBeInstanceOf(ConflictError);
     expect(await allRows(orderId)).toHaveLength(0);
+  });
+
+  it('resends to the address already on the order without correcting it', async () => {
+    const orderId = await queuedOrder(1);
+    const original = (await rowFor(orderId, 1))!;
+    const onFile = original.recipient;
+
+    const result = await resendService().resend(orderId, onFile.toUpperCase(), 'ops@amped.test');
+    expect(result).toEqual({ deliveryId: `eml_${orderId}_ticket_confirmation_v2`, version: 2, queued: true });
+
+    const second = (await rowFor(orderId, 2))!;
+    expect(second.recipient).toBe(onFile);
+    expect(second.state).toBe('pending');
+    expect((await rowFor(orderId, 1))!.payload).toBe(original.payload);
+
+    const order = await db.prepare('select customer_email from orders where id = ?1').bind(orderId)
+      .first<{ customer_email: string }>();
+    expect(order!.customer_email).toBe(onFile);
+    expect(await emailAudits(orderId)).toHaveLength(0);
+    const resent = await db
+      .prepare("select summary from audit_log where entity_id = ?1 and action = 'order.tickets_resent'")
+      .bind(orderId)
+      .all<{ summary: string }>();
+    expect(resent.results).toHaveLength(1);
+    expect(resent.results[0]!.summary).not.toContain(onFile);
   });
 
   it('masks addresses so no full address appears in the audit summary', () => {
