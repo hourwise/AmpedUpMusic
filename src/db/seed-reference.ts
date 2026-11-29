@@ -349,7 +349,7 @@ export function buildReferenceRows(now: Date): ReferenceRows {
 
   const anyaCredit = {
     photography_credit: 'AnyaParallax',
-    photography_photographer_url: 'https://anyaparallax.com',
+    photography_photographer_url: 'https://anyaparallax.co.uk',
   };
 
   const events: SeedEventRow[] = [
@@ -523,8 +523,8 @@ export function buildReferenceRows(now: Date): ReferenceRows {
       age_restriction: 'all-ages',
       accessibility_notes: null,
       photography_credit: 'AnyaParallax',
-      photography_gallery_url: 'https://anyaparallax.com/galleries/hollow-coast-parr-street',
-      photography_photographer_url: 'https://anyaparallax.com',
+      photography_gallery_url: 'https://anyaparallax.co.uk/galleries/hollow-coast-parr-street',
+      photography_photographer_url: 'https://anyaparallax.co.uk',
       ...socialLinkColumns({ instagram: 'https://example.com/instagram/ampedup/hollowcoast' }),
     },
     {
@@ -543,8 +543,8 @@ export function buildReferenceRows(now: Date): ReferenceRows {
       age_restriction: '18-plus',
       accessibility_notes: null,
       photography_credit: 'AnyaParallax',
-      photography_gallery_url: 'https://anyaparallax.com/galleries/brass-tacks-ironworks',
-      photography_photographer_url: 'https://anyaparallax.com',
+      photography_gallery_url: 'https://anyaparallax.co.uk/galleries/brass-tacks-ironworks',
+      photography_photographer_url: 'https://anyaparallax.co.uk',
       ...socialLinkColumns({ facebook: 'https://example.com/facebook/events/brasstacks' }),
     },
     {
@@ -563,8 +563,8 @@ export function buildReferenceRows(now: Date): ReferenceRows {
       age_restriction: '18-plus',
       accessibility_notes: null,
       photography_credit: 'AnyaParallax',
-      photography_gallery_url: 'https://anyaparallax.com/galleries/paper-lions-cellar',
-      photography_photographer_url: 'https://anyaparallax.com',
+      photography_gallery_url: 'https://anyaparallax.co.uk/galleries/paper-lions-cellar',
+      photography_photographer_url: 'https://anyaparallax.co.uk',
       ...socialLinkColumns({}),
     },
     {
@@ -583,8 +583,8 @@ export function buildReferenceRows(now: Date): ReferenceRows {
       age_restriction: '14-plus',
       accessibility_notes: null,
       photography_credit: 'AnyaParallax',
-      photography_gallery_url: 'https://anyaparallax.com/galleries/amped-up-spring-session',
-      photography_photographer_url: 'https://anyaparallax.com',
+      photography_gallery_url: 'https://anyaparallax.co.uk/galleries/amped-up-spring-session',
+      photography_photographer_url: 'https://anyaparallax.co.uk',
       ...socialLinkColumns({ instagram: 'https://example.com/instagram/ampedup/springsession' }),
     },
   ];

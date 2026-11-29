@@ -35,7 +35,7 @@ export const SITE = {
   },
   photographyPartner: {
     name: 'AnyaParallax',
-    url: 'https://anyaparallax.com',
+    url: 'https://anyaparallax.co.uk',
     blurb: 'See photographs from Amped Up shows.',
   },
 } as const;
