@@ -17,6 +17,7 @@
 import Wordmark from './Wordmark.astro';
 import Button from '@/components/ui/Button.astro';
 import { PUBLIC_NAV, SITE } from '@/lib/site.ts';
+import { SOCIAL_LABEL, SOCIAL_ORDER } from '@/lib/text.ts';
 
 const pathname = Astro.url.pathname;
 const isActive = (href: string) => pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
@@ -85,9 +86,9 @@ const primaryNav = PUBLIC_NAV.filter((item) => item.primary);
     <div class="menu-foot">
       <Button href="/tickets" variant="volt" size="lg" block>Tickets</Button>
       <ul class="menu-social">
-        <li><a href={SITE.social.instagram} rel="me noopener">Instagram</a></li>
-        <li><a href={SITE.social.tiktok} rel="me noopener">TikTok</a></li>
-        <li><a href={SITE.social.facebook} rel="me noopener">Facebook</a></li>
+        {SOCIAL_ORDER.filter((network) => SITE.social[network]).map((network) => (
+          <li><a href={SITE.social[network]} rel="me noopener">{SOCIAL_LABEL[network]}</a></li>
+        ))}
       </ul>
     </div>
   </div>

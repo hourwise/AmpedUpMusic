@@ -6,6 +6,8 @@
  * A route added to the site without appearing here will fail tests/routes.test.ts.
  */
 
+import type { SocialLinks } from '@/types/domain.ts';
+
 /**
  * The ONE ticket-info address (AMPED-R1). Every public "Ticket questions:"
  * link - gig pages, Contact, the Tickets page, the footer and the ticket
@@ -27,12 +29,14 @@ export const SITE = {
   ticketsEmail: TICKET_INFO_EMAIL,
   locale: 'en-GB',
   region: 'North West England',
+  /**
+   * Amped Up's own accounts. List only accounts the owners have confirmed: the
+   * mobile menu and the structured data show exactly what is here, so an
+   * unconfirmed guess would send people to the wrong place.
+   */
   social: {
     instagram: 'https://instagram.com/ampedupmusicpromotions',
-    tiktok: 'https://tiktok.com/@ampedupmusic',
-    facebook: 'https://facebook.com/ampedupmusicpromotions',
-    youtube: 'https://youtube.com/@ampedupmusic',
-  },
+  } as SocialLinks,
   photographyPartner: {
     name: 'AnyaParallax',
     url: 'https://anyaparallax.co.uk',
